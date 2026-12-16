@@ -1,0 +1,487 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import {
+  SURFACES,
+  VEHICLES,
+  impactSpeedKmh,
+  stoppingDistances,
+  type SurfaceId,
+  type VehicleId,
+} from "@/lib/physics";
+import type { Phase, Pov } from "./Scene";
+
+const Scene = dynamic(() => import("./Scene"), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-full place-items-center text-sm text-white/50">Loading 3D scene…</div>
+  ),
+});
+
+const REACTION_PRESETS = [
+  { label: "Alert", s: 1.0 },
+  { label: "Average", s: 1.5 },
+  { label: "Distracted", s: 2.5 },
+];
+
+const POVS: { id: Pov; label: string }[] = [
+  { id: "chase", label: "Chase" },
+  { id: "side", label: "Side" },
+  { id: "front", label: "Front" },
+  { id: "top", label: "Top" },
+];
+
+const STATUS: Record<Phase, string> = {
+  idle: "Ready",
+  reacting: "Hazard! Reacting…",
+  braking: "Braking…",
+  done: "Stopped",
+};
+
+/* ---------- Cockpit parts ---------- */
+
+function Module({
+  title,
+  children,
+  className = "",
+}: {
+  title?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`module ${className}`}>
+      <span className="screw left-1.5 top-1.5" aria-hidden />
+      <span className="screw right-1.5 top-1.5" aria-hidden />
+      <span className="screw bottom-1.5 left-1.5" aria-hidden />
+      <span className="screw bottom-1.5 right-1.5" aria-hidden />
+      {title && <h2 className="engrave mb-3 text-center">{title}</h2>}
+      {children}
+    </section>
+  );
+}
+
+function PushButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} className="pbtn">
+      {children}
+    </button>
+  );
+}
+
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="toggle"
+    >
+      <span className="led" aria-hidden />
+      <span className="toggle-slot" aria-hidden>
+        <span className="toggle-lever" />
+      </span>
+      <span className="engrave text-center leading-tight">{label}</span>
+    </button>
+  );
+}
+
+function Fader({
+  label,
+  value,
+  unit,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+}) {
+  const p = ((value - min) / (max - min)) * 100;
+  return (
+    <label className="block">
+      <div className="mb-0.5 flex items-end justify-between">
+        <span className="engrave">{label}</span>
+        <span className="digits glow-amber text-base">
+          {value} <span className="text-[11px] opacity-70">{unit}</span>
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="fader"
+        style={{ "--p": `${p}%` } as React.CSSProperties}
+      />
+      <div className="digits flex justify-between px-1 text-[9px] text-white/30" aria-hidden>
+        <span>{min}</span>
+        <span>{max}</span>
+      </div>
+    </label>
+  );
+}
+
+// Round analog gauge. 270° sweep, 0 at lower left.
+function Dial({
+  value,
+  min,
+  max,
+  major,
+  minor,
+  label,
+  unit,
+  decimals = 0,
+  redFrom,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  major: number;
+  minor: number;
+  label: string;
+  unit: string;
+  decimals?: number;
+  redFrom?: number;
+}) {
+  const sweep = 270;
+  const ang = (v: number) => -135 + (sweep * (v - min)) / (max - min);
+  const pt = (a: number, r: number) => {
+    const rad = (a * Math.PI) / 180;
+    return [60 + r * Math.sin(rad), 60 - r * Math.cos(rad)] as const;
+  };
+  const ticks: React.ReactNode[] = [];
+  const count = Math.round((max - min) / minor);
+  for (let i = 0; i <= count; i++) {
+    const v = min + i * minor;
+    const isMajor = Math.abs((v - min) / major - Math.round((v - min) / major)) < 1e-6;
+    const a = ang(v);
+    const [x1, y1] = pt(a, isMajor ? 38 : 42);
+    const [x2, y2] = pt(a, 47);
+    const red = redFrom !== undefined && v >= redFrom;
+    ticks.push(
+      <line
+        key={`t${i}`}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={red ? "#ff4b3a" : "#cfd5db"}
+        strokeWidth={isMajor ? 1.6 : 0.8}
+      />,
+    );
+    if (isMajor) {
+      const [tx, ty] = pt(a, 30);
+      ticks.push(
+        <text
+          key={`n${i}`}
+          x={tx}
+          y={ty}
+          fontSize="7"
+          fill="#cfd5db"
+          textAnchor="middle"
+          dominantBaseline="central"
+          style={{ fontFamily: "var(--font-digits)" }}
+        >
+          {decimals ? v.toFixed(decimals) : v}
+        </text>,
+      );
+    }
+  }
+  const needle = ang(Math.min(Math.max(value, min), max));
+  return (
+    <figure className="text-center">
+      <svg viewBox="0 0 120 120" role="img" aria-label={`${label}: ${value.toFixed(decimals)} ${unit}`} className="mx-auto w-full max-w-[150px]">
+        <circle cx="60" cy="60" r="58" fill="#0a0b0d" stroke="#2b2f36" strokeWidth="2" />
+        <circle cx="60" cy="60" r="53" fill="#06080a" stroke="#000" />
+        {ticks}
+        <text x="60" y="97" fontSize="6" fill="#8d96a0" textAnchor="middle" letterSpacing="1.2">
+          {label}
+        </text>
+        <text x="60" y="105" fontSize="5.5" fill="#6b737c" textAnchor="middle">
+          {unit}
+        </text>
+        <g
+          style={{
+            transform: `rotate(${needle}deg)`,
+            transformOrigin: "60px 60px",
+            transition: "transform 0.35s cubic-bezier(.3,1.4,.5,1)",
+          }}
+        >
+          <line x1="60" y1="66" x2="60" y2="16" stroke="#ff7a1a" strokeWidth="2" strokeLinecap="round" />
+        </g>
+        <circle cx="60" cy="60" r="5" fill="#2b2f36" stroke="#000" />
+        <circle cx="60" cy="60" r="1.6" fill="#8d96a0" />
+      </svg>
+    </figure>
+  );
+}
+
+function Readout({
+  label,
+  value,
+  tone = "amber",
+  big = false,
+}: {
+  label: string;
+  value: string;
+  tone?: "amber" | "green" | "red";
+  big?: boolean;
+}) {
+  return (
+    <div className="text-center">
+      <dt className="engrave !text-[9.5px]">{label}</dt>
+      <dd className={`digits glow-${tone} ${big ? "text-2xl" : "text-lg"} font-semibold`}>{value}</dd>
+    </div>
+  );
+}
+
+export default function CalcuBreak() {
+  const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
+  const [surface, setSurface] = useState<SurfaceId>("wet");
+  const [speedKmh, setSpeedKmh] = useState(60);
+  const [reactionS, setReactionS] = useState(1.5);
+  const [obstacleM, setObstacleM] = useState(40);
+  const [showGhost, setShowGhost] = useState(true);
+  const [slowMo, setSlowMo] = useState(false);
+  const [closeUp, setCloseUp] = useState(true);
+  const [pov, setPov] = useState<Pov>("chase");
+  const [runId, setRunId] = useState(0);
+  const [phase, setPhase] = useState<Phase>("idle");
+
+  // Any change to the setup resets the run so the numbers and the scene always match.
+  const edit = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setRunId(0);
+  };
+
+  const mu = SURFACES[surface].mu;
+  const input = { speedKmh, mu, reactionS };
+  const d = stoppingDistances(input);
+  const impact = impactSpeedKmh(input, obstacleM);
+  const lengths = d.totalM / VEHICLES[vehicle].lengthM;
+  const margin = obstacleM - d.totalM;
+  const span = Math.max(d.totalM, obstacleM) * 1.08;
+  const pct = (m: number) => `${(m / span) * 100}%`;
+  const running = phase === "reacting" || phase === "braking";
+
+  return (
+    <main className="grid h-dvh grid-rows-[48dvh_1fr] lg:grid-cols-[1fr_440px] lg:grid-rows-1">
+      <section className="relative min-h-0">
+        <Scene
+          vehicle={vehicle}
+          surface={surface}
+          speedKmh={speedKmh}
+          reactionS={reactionS}
+          obstacleM={obstacleM}
+          showGhost={showGhost}
+          slowMo={slowMo}
+          closeUp={closeUp}
+          pov={pov}
+          runId={runId}
+          onPhase={setPhase}
+        />
+        <div className="pointer-events-none absolute left-4 top-4">
+          <h1 className="text-xl font-semibold tracking-tight">CalcuBreak</h1>
+          <p className="text-xs text-white/60">See how far you really need to stop.</p>
+          {showGhost && surface !== "dry" && (
+            <p className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
+              Faded vehicle = same speed on a dry road
+            </p>
+          )}
+        </div>
+        <div className="sr-only" aria-live="polite">
+          {STATUS[phase]}
+        </div>
+        {phase === "done" && (
+          <div
+            className={`absolute inset-x-4 bottom-4 rounded-xl px-4 py-3 text-center text-base font-semibold lg:left-1/2 lg:w-[460px] lg:-translate-x-1/2 ${
+              impact > 0 ? "bg-[#c8452d] text-white" : "bg-[#2f7f79] text-white"
+            }`}
+          >
+            {impact > 0
+              ? `Crash! You hit the obstacle at ${Math.round(impact)} km/h.`
+              : `Stopped ${(obstacleM - d.totalM).toFixed(1)} m before the obstacle.`}
+          </div>
+        )}
+      </section>
+
+      <aside className="console min-h-0 space-y-4 overflow-y-auto border-l border-black p-4">
+        {/* Annunciator strip */}
+        <div className="grid grid-cols-4 gap-2" role="status" aria-label={STATUS[phase]}>
+          <div className="annun" data-on={phase === "idle"} data-tone="green">READY</div>
+          <div className="annun" data-on={phase === "reacting"} data-tone="amber">REACT</div>
+          <div className="annun" data-on={phase === "braking"} data-tone="red">BRAKE</div>
+          <div className="annun" data-on={phase === "done"} data-tone={impact > 0 ? "red" : "green"}>
+            {phase === "done" && impact > 0 ? "CRASH" : "STOP"}
+          </div>
+        </div>
+
+        {/* Brake */}
+        <div className="brake-frame">
+          <button
+            type="button"
+            disabled={running}
+            onClick={() => setRunId((n) => n + 1)}
+            className="brake-cap"
+          >
+            {phase === "done" ? "Brake again" : "Brake"}
+          </button>
+        </div>
+        {runId > 0 && (
+          <button
+            type="button"
+            onClick={() => setRunId(0)}
+            className="engrave w-full rounded-md border border-white/10 py-2 transition hover:border-white/40 hover:text-white"
+          >
+            Reset
+          </button>
+        )}
+
+        {/* Instruments */}
+        <Module title="Flight instruments">
+          <div className="grid grid-cols-2 gap-2">
+            <Dial value={speedKmh} min={0} max={120} major={20} minor={10} label="AIRSPEED" unit="KM/H" redFrom={100} />
+            <Dial value={mu} min={0} max={1} major={0.2} minor={0.1} label="GRIP μ" unit="FRICTION" decimals={1} />
+          </div>
+        </Module>
+
+        {/* Selectors */}
+        <Module title="Camera view">
+          <div className="grid grid-cols-4 gap-2">
+            {POVS.map((v) => (
+              <PushButton key={v.id} active={pov === v.id} onClick={() => setPov(v.id)}>
+                {v.label}
+              </PushButton>
+            ))}
+          </div>
+        </Module>
+
+        <Module title="Vehicle select">
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.keys(VEHICLES) as VehicleId[]).map((id) => (
+              <PushButton key={id} active={vehicle === id} onClick={() => edit(setVehicle)(id)}>
+                {VEHICLES[id].label}
+              </PushButton>
+            ))}
+          </div>
+        </Module>
+
+        <Module title="Runway surface">
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
+              <PushButton key={id} active={surface === id} onClick={() => edit(setSurface)(id)}>
+                {SURFACES[id].label.replace(" road", "")}
+              </PushButton>
+            ))}
+          </div>
+        </Module>
+
+        {/* Throttle quadrant */}
+        <Module title="Throttle quadrant">
+          <div className="space-y-3">
+            <Fader label="Speed" value={speedKmh} unit="km/h" min={10} max={120} step={5} onChange={edit(setSpeedKmh)} />
+            <div>
+              <Fader label="Reaction time" value={reactionS} unit="s" min={0.5} max={3} step={0.25} onChange={edit(setReactionS)} />
+              <div className="mt-1 grid grid-cols-3 gap-2">
+                {REACTION_PRESETS.map((p) => (
+                  <PushButton key={p.label} active={reactionS === p.s} onClick={() => edit(setReactionS)(p.s)}>
+                    {p.label}
+                  </PushButton>
+                ))}
+              </div>
+            </div>
+            <Fader label="Obstacle distance" value={obstacleM} unit="m" min={10} max={120} step={5} onChange={edit(setObstacleM)} />
+          </div>
+        </Module>
+
+        {/* Switch bank */}
+        <Module title="Systems">
+          <div className="grid grid-cols-3 gap-2">
+            <Toggle label="Dry-road ghost" checked={showGhost} onChange={edit(setShowGhost)} />
+            <Toggle label="Slow motion" checked={slowMo} onChange={setSlowMo} />
+            <Toggle label="Gap close-up (chase)" checked={closeUp} onChange={setCloseUp} />
+          </div>
+        </Module>
+
+        {/* Flight computer */}
+        <Module title="Stopping computer">
+          <div className="glass p-3">
+            <div className="relative h-6 overflow-hidden rounded-sm bg-black/60 ring-1 ring-white/10">
+              <div className="absolute inset-y-0 left-0 bg-[#ffb12b]/90" style={{ width: pct(d.reactionM) }} />
+              <div className="absolute inset-y-0 bg-[#ff4b3a]/90" style={{ left: pct(d.reactionM), width: pct(d.brakingM) }} />
+              <div className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_6px_#fff]" style={{ left: pct(obstacleM) }} />
+            </div>
+            <div className="engrave mt-1 flex justify-between !text-[9px]">
+              <span>0 m</span>
+              <span>white line = obstacle</span>
+            </div>
+
+            <dl className="mt-3 grid grid-cols-3 gap-2">
+              <Readout label="Reaction" value={`${d.reactionM.toFixed(1)} m`} />
+              <Readout label="Braking" value={`${d.brakingM.toFixed(1)} m`} tone="red" />
+              <Readout label="Total" value={`${d.totalM.toFixed(1)} m`} tone="green" />
+            </dl>
+
+            <div className="mt-3 border-t border-white/10 pt-3 text-center">
+              <p className="engrave !text-[9.5px]">{margin >= 0 ? "Gap to obstacle" : "Overshoot"}</p>
+              <p className={`digits text-3xl font-bold ${margin >= 0 ? "glow-green" : "glow-red"}`}>
+                {margin >= 0 ? "+" : "−"}
+                {Math.abs(margin).toFixed(1)} m
+              </p>
+              {impact > 0 && (
+                <p className="digits glow-red text-sm">Impact at {Math.round(impact)} km/h</p>
+              )}
+            </div>
+          </div>
+          <p className="mt-3 text-center text-xs text-white/60">
+            About {lengths.toFixed(1)} {VEHICLES[vehicle].label.toLowerCase()} lengths lined up, just to stop.
+          </p>
+        </Module>
+
+        <details className="module text-sm text-white/70">
+          <summary className="engrave cursor-pointer !text-white/80">Pilot&apos;s handbook: the science</summary>
+          <div className="mt-3 space-y-2">
+            <p className="digits text-[13px] text-white">braking = v² / (2 · μ · g)</p>
+            <p className="digits text-[13px] text-white">reaction = v · t</p>
+            <p>
+              v is speed in m/s, μ is tire-road friction ({SURFACES[surface].label.toLowerCase()}: μ ={" "}
+              {SURFACES[surface].mu}), g = 9.81 m/s². Double your speed and braking distance
+              becomes 4 times longer.
+            </p>
+            <p className="text-white/50">
+              Educational estimate, not a safety guarantee. Friction values are typical textbook
+              numbers and vehicle lengths are approximate.
+            </p>
+          </div>
+        </details>
+      </aside>
+    </main>
+  );
+}
