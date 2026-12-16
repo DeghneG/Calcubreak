@@ -12,8 +12,8 @@ import type { Phase } from "./Scene";
 type Props = {
   shape: VehicleShape;
   color: string;
-  /** Toyota Corolla Altis Hybrid: grey headliner, digital cluster, floating screen. */
-  corolla?: boolean;
+  /** Toyota sedans get a grey headliner and their own dash. */
+  model?: "corolla" | "vios";
   phase: Phase;
   crash: boolean;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -244,7 +244,7 @@ function CarDash({ color, pickup, braking, reacting }: { color: string; pickup: 
 // Modelled on the real cabin: charcoal soft-touch dash with a silver trim line, a 7-inch
 // digital cluster, a floating 9-inch screen, slim vents and a flat-bottom leather wheel.
 
-function CorollaDash({ color, braking, reacting }: { color: string; braking: boolean; reacting: boolean }) {
+function CorollaDash({ color, braking, reacting, vios = false }: { color: string; braking: boolean; reacting: boolean; vios?: boolean }) {
   const hoodTop = 128;
   const hood = `M 90 190 C 280 ${hoodTop + 14} 450 ${hoodTop} 600 ${hoodTop} C 750 ${hoodTop} 920 ${hoodTop + 14} 1110 190 Z`;
   const topCurve = "M 0 196 C 160 176 330 180 410 182 L 790 182 C 870 180 1040 176 1200 196";
@@ -309,6 +309,36 @@ function CorollaDash({ color, braking, reacting }: { color: string; braking: boo
       {/* the long silver accent that runs across the dash */}
       <path d="M 120 246 C 280 234 400 240 440 242 L 780 242 C 940 240 1060 232 1160 250" fill="none" stroke="url(#cSilver)" strokeWidth="3" strokeLinecap="round" />
 
+      {vios ? (
+        <>
+      {/* Vios: twin analogue dials ringed in blue, tacho and speedo, with temp gauge */}
+      <path d="M 392 272 L 392 198 Q 392 160 436 160 L 764 160 Q 808 160 808 198 L 808 272 Z" fill="#08090b" stroke="#000" strokeWidth="2" />
+      <rect x="404" y="172" width="392" height="92" rx="26" fill="url(#cTft)" stroke="#23282d" strokeWidth="2" />
+      <circle cx="508" cy="226" r="34" fill="#05080a" stroke="#2f6fd0" strokeWidth="3" />
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((v) => {
+        const a = ((-135 + (270 * v) / 8) * Math.PI) / 180;
+        return (
+          <g key={v}>
+            <line x1={508 + 26 * Math.sin(a)} y1={226 - 26 * Math.cos(a)} x2={508 + 31 * Math.sin(a)} y2={226 - 31 * Math.cos(a)} stroke={v >= 7 ? "#ff4b3a" : "#d5dbe1"} strokeWidth="1.6" />
+            <text x={508 + 18 * Math.sin(a)} y={226 - 18 * Math.cos(a)} fontSize="7" fill="#d5dbe1" textAnchor="middle" dominantBaseline="central" style={{ fontFamily: "var(--font-digits)" }}>{v}</text>
+          </g>
+        );
+      })}
+      <line x1="508" y1="226" x2="494" y2="240" stroke="#ff7a1a" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="508" cy="226" r="3.4" fill="#2a2e34" />
+      <circle cx="600" cy="220" r="46" fill="#05080a" stroke="#2f6fd0" strokeWidth="4" />
+      <circle cx="600" cy="220" r="40" fill="none" stroke="#10151a" strokeWidth="1" />
+      <DialFace cx={600} cy={220} r={44} />
+      <Needle cx={600} cy={220} len={38} />
+      <circle cx="600" cy="220" r="4.5" fill="#2a2e34" stroke="#000" />
+      <SmallGauge cx={700} cy={226} r={26} level={0.45} label="TEMP" />
+      <circle cx="544" cy="190" r="4.5" fill={braking ? "#ff3b2a" : "#3a0f0c"} style={braking ? { filter: "drop-shadow(0 0 5px #ff3b2a)" } : undefined} />
+      <path d="M 660 192 L 666 181 L 672 192 Z" fill={reacting ? "#ffb12b" : "#3a2a08"} style={reacting ? { filter: "drop-shadow(0 0 5px #ffb12b)" } : undefined} />
+      <circle cx="560" cy="190" r="4.5" fill="#0d3b22" />
+
+        </>
+      ) : (
+        <>
       {/* digital cluster */}
       <path d="M 392 272 L 392 198 Q 392 160 436 160 L 764 160 Q 808 160 808 198 L 808 272 Z" fill="#08090b" stroke="#000" strokeWidth="2" />
       <rect x="404" y="172" width="392" height="92" rx="26" fill="url(#cTft)" stroke="#23282d" strokeWidth="2" />
@@ -352,6 +382,9 @@ function CorollaDash({ color, braking, reacting }: { color: string; braking: boo
       <path d="M 660 184 L 666 173 L 672 184 Z" fill={reacting ? "#ffb12b" : "#3a2a08"} style={reacting ? { filter: "drop-shadow(0 0 5px #ffb12b)" } : undefined} />
       <circle cx="552" cy="182" r="4.5" fill="#0d3b22" />
 
+        </>
+      )}
+
       {/* slim vents */}
       {[[96, 222, 120], [984, 224, 120]].map(([x, y, w]) => (
         <g key={x}>
@@ -362,6 +395,38 @@ function CorollaDash({ color, braking, reacting }: { color: string; braking: boo
         </g>
       ))}
 
+      {vios ? (
+        <>
+      {/* Vios: silver bell-shaped centre trim, CarPlay screen, twin vents, rotary climate knobs */}
+      <path d="M 796 192 Q 806 184 818 184 L 976 184 Q 988 184 998 192 L 1010 364 Q 900 376 788 364 Z" fill="url(#cSilver)" opacity="0.5" />
+      <path d="M 796 192 Q 806 184 818 184 L 976 184 Q 988 184 998 192 L 1010 364 Q 900 376 788 364 Z" fill="none" stroke="#6b7178" strokeWidth="1.6" />
+      <rect x="814" y="188" width="166" height="92" rx="8" fill="#050607" stroke="#000" strokeWidth="2" />
+      <rect x="820" y="194" width="154" height="80" rx="5" fill="#2a1a3a" />
+      <rect x="820" y="194" width="154" height="80" rx="5" fill="url(#cScreen)" opacity="0.55" />
+      {[["#3bd05a", 0], ["#3b8cf0", 1], ["#3bd05a", 2], ["#f0506a", 3]].map(([c, i]) => (
+        <rect key={String(i)} x={828 + Number(i) * 36} y={244} width="26" height="26" rx="6" fill={String(c)} />
+      ))}
+      <text x="826" y="203" fontSize="7" fill="#e6ecf2" style={{ fontFamily: "var(--font-digits)" }}>12:00</text>
+      {[836, 912].map((x) => (
+        <g key={x}>
+          <rect x={x} y="286" width="64" height="26" rx="3" fill="#06070a" stroke="#3a3f45" strokeWidth="1.4" />
+          {[0, 1, 2, 3].map((k) => (
+            <line key={k} x1={x + 5} x2={x + 59} y1={291 + k * 5} y2={291 + k * 5} stroke="#23272d" strokeWidth="2" />
+          ))}
+        </g>
+      ))}
+      <path d="M 888 326 L 906 326 L 897 316 Z" fill="#0a0a0c" stroke="#ff4b3a" strokeWidth="2.2" strokeLinejoin="round" />
+      {[846, 897, 948].map((cx) => (
+        <g key={cx}>
+          <circle cx={cx} cy={344} r={13} fill="#0b0c0e" stroke="#c9d0d7" strokeWidth="2" />
+          <circle cx={cx} cy={344} r={8} fill="#15171a" stroke="#3a3f45" />
+          <line x1={cx} y1={344} x2={cx + 3} y2={336} stroke="#d5dbe1" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      ))}
+
+        </>
+      ) : (
+        <>
       {/* floating 9-inch screen */}
       <rect x="814" y="186" width="166" height="92" rx="8" fill="#050607" stroke="#000" strokeWidth="2" />
       <rect x="820" y="192" width="154" height="80" rx="5" fill="url(#cScreen)" />
@@ -384,6 +449,9 @@ function CorollaDash({ color, braking, reacting }: { color: string; braking: boo
           <line x1={cx} y1={335} x2={cx + 4} y2={327} stroke="#d5dbe1" strokeWidth="1.8" strokeLinecap="round" />
         </g>
       ))}
+
+        </>
+      )}
 
       {/* door panels with the silver swoosh and grab handle */}
       <path d="M 0 400 L 0 232 L 96 262 L 176 400 Z" fill="url(#cDoor)" stroke="#000" strokeWidth="2" />
@@ -605,7 +673,8 @@ function Cabin({ shape, phase, crash, light }: { shape: VehicleShape; phase: Pha
   );
 }
 
-export default function DriverInterior({ shape, color, corolla, phase, crash, speedoRef, gapHudRef }: Props) {
+export default function DriverInterior({ shape, color, model, phase, crash, speedoRef, gapHudRef }: Props) {
+  const corolla = model === "corolla";
   const bike = shape === "motorcycle";
   const jeep = shape === "jeepney";
   const braking = phase === "braking" || (phase === "done" && crash);
@@ -620,7 +689,7 @@ export default function DriverInterior({ shape, color, corolla, phase, crash, sp
 
   return (
     <div className="absolute inset-0" style={{ containerType: "size" }} aria-hidden>
-      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={corolla} />}
+      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={model !== undefined} />}
 
       {/* fills the dash colour out to the edges when the view is wider than the stage */}
       {!bike && (
@@ -638,8 +707,8 @@ export default function DriverInterior({ shape, color, corolla, phase, crash, sp
           <BikeCockpit color={color} braking={braking} reacting={reacting} />
         ) : jeep ? (
           <JeepneyDash color={color} braking={braking} reacting={reacting} />
-        ) : corolla ? (
-          <CorollaDash color={color} braking={braking} reacting={reacting} />
+        ) : model ? (
+          <CorollaDash color={color} braking={braking} reacting={reacting} vios={model === "vios"} />
         ) : (
           <CarDash color={color} pickup={shape === "pickup"} braking={braking} reacting={reacting} />
         )}

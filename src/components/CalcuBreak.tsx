@@ -504,7 +504,7 @@ function DriverHud({
       <DriverInterior
         shape={spec.shape}
         color={spec.color}
-        corolla={vehicle === "corolla"}
+        model={vehicle === "corolla" ? "corolla" : vehicle === "vios" ? "vios" : undefined}
         phase={phase}
         crash={crash}
         speedoRef={speedoRef}
