@@ -90,10 +90,12 @@ function PushButton({
 
 function Toggle({
   label,
+  hint,
   checked,
   onChange,
 }: {
   label: string;
+  hint: string;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
@@ -103,13 +105,20 @@ function Toggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="toggle"
+      className="toggle group relative"
     >
       <span className="led" aria-hidden />
       <span className="toggle-slot" aria-hidden>
         <span className="toggle-lever" />
       </span>
       <span className="engrave text-center leading-tight">{label}</span>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full left-1/2 [.toggle:first-child_&]:left-0 [.toggle:first-child_&]:translate-x-0 [.toggle:last-child_&]:left-auto [.toggle:last-child_&]:right-0 [.toggle:last-child_&]:translate-x-0 z-30 mb-2 w-44 -translate-x-1/2 rounded-md border border-white/15 bg-[#0d1013] px-3 py-2 text-left text-[11px] font-normal normal-case leading-snug tracking-normal text-white/90 opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+      >
+        <b className="mb-0.5 block text-white">{label}</b>
+        {hint}
+      </span>
     </button>
   );
 }
@@ -233,8 +242,8 @@ function Dial({
         {ticks}
         <text
           x="60"
-          y="84"
-          fontSize="13"
+          y="89"
+          fontSize="12"
           fontWeight="700"
           fill="#ffb12b"
           textAnchor="middle"
@@ -242,10 +251,10 @@ function Dial({
         >
           {value.toFixed(decimals)}
         </text>
-        <text x="60" y="95" fontSize="6" fill="#cfd5db" textAnchor="middle" letterSpacing="1.2">
+        <text x="60" y="98" fontSize="5.6" fill="#cfd5db" textAnchor="middle" letterSpacing="1.2">
           {label}
         </text>
-        <text x="60" y="103" fontSize="5.5" fill="#8d96a0" textAnchor="middle">
+        <text x="60" y="105.5" fontSize="5" fill="#8d96a0" textAnchor="middle">
           {unit}
         </text>
         <g
@@ -842,10 +851,10 @@ export default function CalcuBreak() {
         {/* Options */}
         <Module title="Options">
           <div className="grid grid-cols-4 gap-2">
-            <Toggle label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
-            <Toggle label="Slow motion" checked={slowMo} onChange={setSlowMo} />
-            <Toggle label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
-            <Toggle label="Wipers" checked={wipers} onChange={setWipers} />
+            <Toggle hint="Shows a faded copy of your vehicle braking on dry asphalt at the same speed, so you can see how much farther the wet or muddy road costs you." label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
+            <Toggle hint="Plays the run at about a third of real speed so you can watch the reaction and braking phases." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
+            <Toggle hint="After the run, the chase camera moves in on the space left between the vehicle and the obstacle. Only affects the chase view." label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
+            <Toggle hint="Turns the windshield wipers on. Visible in the driver view when the road is wet." label="Wipers" checked={wipers} onChange={setWipers} />
           </div>
         </Module>
 

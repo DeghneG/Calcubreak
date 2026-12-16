@@ -802,7 +802,7 @@ export default function DriverInterior({ shape, color, model, phase, crash, spee
           className="absolute -translate-x-1/2 text-center leading-none"
           style={{
             left: X(bike ? 748 : jeep ? 843 : 897),
-            top: Y(bike ? 242 : jeep ? 279 : 204),
+            top: Y(bike ? 242 : jeep ? 271 : 204),
             width: X(bike ? 96 : jeep ? 58 : 140),
           }}
         >
