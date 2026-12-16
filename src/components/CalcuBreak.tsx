@@ -15,6 +15,7 @@ import {
   type VehicleCategory,
   type VehicleId,
 } from "@/lib/physics";
+import DriverInterior from "./DriverInterior";
 import type { Phase, Pov } from "./Scene";
 
 const Scene = dynamic(() => import("./Scene"), {
@@ -370,36 +371,29 @@ function DriverHud({
   wet,
 }: {
   vehicle: VehicleId;
-  speedoRef: React.RefObject<HTMLSpanElement | null>;
+  speedoRef: React.RefObject<HTMLDivElement | null>;
   gapHudRef: React.RefObject<HTMLSpanElement | null>;
   phase: Phase;
   crash: boolean;
   runKey: number;
   wet: boolean;
 }) {
-  const bike = VEHICLES[vehicle].shape === "motorcycle";
+  const spec = VEHICLES[vehicle];
+  const bike = spec.shape === "motorcycle";
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
       {wet && !bike && <WindshieldDrops />}
-      {/* run cues: drawn under the pillars and dash */}
+      {/* run cues: drawn under the cabin so pillars and dash stay in front */}
       {phase === "braking" && <div className="hud-brake-vignette absolute inset-0" />}
       {phase === "done" && crash && <div key={runKey} className="hud-crash-flash absolute inset-0" />}
-      {!bike && (
-        <>
-          {/* roof header and A-pillars */}
-          <div className="absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b from-black to-[#0b0c0e]" />
-          <div
-            className="absolute inset-y-0 left-0 w-[16%] bg-[#0b0c0e]"
-            style={{ clipPath: "polygon(0 0, 55% 0, 100% 100%, 0 100%)" }}
-          />
-          <div
-            className="absolute inset-y-0 right-0 w-[16%] bg-[#0b0c0e]"
-            style={{ clipPath: "polygon(45% 0, 100% 0, 100% 100%, 0 100%)" }}
-          />
-          {/* rear-view mirror */}
-          <div className="absolute left-1/2 top-[7%] h-[5%] w-[14%] -translate-x-1/2 rounded-b-lg border border-black bg-gradient-to-b from-[#1a1f26] to-[#0a0c0f] shadow-lg" />
-        </>
-      )}
+      <DriverInterior
+        shape={spec.shape}
+        color={spec.color}
+        phase={phase}
+        crash={crash}
+        speedoRef={speedoRef}
+        gapHudRef={gapHudRef}
+      />
       {phase === "reacting" && (
         <div className="hud-blink absolute left-1/2 top-[16%] -translate-x-1/2 rounded-md border-2 border-[#ffb12b] bg-black/60 px-5 py-2 text-center">
           <p className="digits glow-amber text-2xl font-bold tracking-[0.25em]">HAZARD AHEAD</p>
@@ -422,29 +416,6 @@ function DriverHud({
           </p>
         </div>
       )}
-      {/* dashboard */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-[24%] bg-gradient-to-b from-[#1c1f24] to-black"
-        style={{ clipPath: "ellipse(75% 100% at 50% 100%)" }}
-      />
-      <div
-        className="absolute bottom-[3%] left-1/2 w-[190px] -translate-x-1/2 rounded-xl border border-black bg-[#05090a] px-4 py-2 text-center"
-        style={{ boxShadow: "inset 0 0 14px #000, 0 0 0 3px #15181c" }}
-      >
-        <div className="digits glow-amber text-4xl font-bold leading-none">
-          <span ref={speedoRef}>0</span>
-        </div>
-        <div className="engrave mt-1 !text-[9px]">km/h</div>
-      </div>
-      <div
-        className="absolute bottom-[4%] left-1/2 ml-[130px] rounded-lg border border-black bg-[#05090a] px-3 py-1.5 text-center"
-        style={{ boxShadow: "inset 0 0 10px #000, 0 0 0 2px #15181c" }}
-      >
-        <div className="digits glow-green text-xl font-bold leading-none">
-          <span ref={gapHudRef}>—</span>
-        </div>
-        <div className="engrave mt-0.5 !text-[8px]">gap m</div>
-      </div>
     </div>
   );
 }
@@ -460,7 +431,7 @@ export default function CalcuBreak() {
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
   const [pov, setPov] = useState<Pov>("chase");
-  const speedoRef = useRef<HTMLSpanElement>(null);
+  const speedoRef = useRef<HTMLDivElement>(null);
   const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");

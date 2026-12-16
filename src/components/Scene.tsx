@@ -237,8 +237,9 @@ function World(props: SceneProps) {
     }
     if (speedoRef?.current) {
       const crashed = pm >= obstacleM;
-      speedoRef.current.textContent = String(
-        Math.round(runId === 0 ? 0 : crashed ? 0 : speedAtKmh(main, time)),
+      speedoRef.current.style.setProperty(
+        "--spd",
+        String(Math.round(runId === 0 ? 0 : crashed ? 0 : speedAtKmh(main, time))),
       );
     }
     if (ghostRef.current) ghostRef.current.position.x = pg;

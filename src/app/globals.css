@@ -389,3 +389,25 @@ body {
   background: #10161a;
   color: #e8eaed;
 }
+
+/* Driver interior: live speed digits driven by the --spd custom property */
+.spd-digits {
+  counter-reset: spd var(--spd, 0);
+}
+.spd-digits::after {
+  content: counter(spd);
+}
+@keyframes ornament-sway {
+  0%,
+  100% {
+    transform: rotate(-3.5deg);
+  }
+  50% {
+    transform: rotate(3.5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spd-stage * {
+    transition: none !important;
+  }
+}

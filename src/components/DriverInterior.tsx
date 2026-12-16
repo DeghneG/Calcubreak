@@ -1,0 +1,499 @@
+"use client";
+
+import type { CSSProperties } from "react";
+import type { VehicleShape } from "@/lib/physics";
+import type { Phase } from "./Scene";
+
+// The driver's-seat overlay: everything you see of the inside of the vehicle. It is drawn
+// on a fixed 1200x400 stage anchored to the bottom of the 3D view, so the artwork and the
+// live readouts always line up. The stage element carries the CSS variable --spd, which
+// the 3D scene updates every frame; the needle and the digital readout both read it.
+
+type Props = {
+  shape: VehicleShape;
+  color: string;
+  phase: Phase;
+  crash: boolean;
+  speedoRef: React.RefObject<HTMLDivElement | null>;
+  gapHudRef: React.RefObject<HTMLSpanElement | null>;
+};
+
+const pct = (n: number, of: number) => `${(n / of) * 100}%`;
+const X = (n: number) => pct(n, 1200);
+const Y = (n: number) => pct(n, 400);
+
+// Dial furniture shared by the car cluster and the bike pod.
+function DialFace({
+  cx,
+  cy,
+  r,
+  max = 150,
+  step = 10,
+  labelEvery = 30,
+  redFrom = 120,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+  max?: number;
+  step?: number;
+  labelEvery?: number;
+  redFrom?: number;
+}) {
+  const marks: React.ReactNode[] = [];
+  for (let v = 0; v <= max; v += step) {
+    const a = ((-135 + (270 * v) / max) * Math.PI) / 180;
+    const major = v % labelEvery === 0;
+    const r1 = r * (major ? 0.78 : 0.86);
+    const r2 = r * 0.95;
+    marks.push(
+      <line
+        key={v}
+        x1={cx + r1 * Math.sin(a)}
+        y1={cy - r1 * Math.cos(a)}
+        x2={cx + r2 * Math.sin(a)}
+        y2={cy - r2 * Math.cos(a)}
+        stroke={v >= redFrom ? "#ff4b3a" : "#d5dbe1"}
+        strokeWidth={major ? 2 : 1}
+      />,
+    );
+    if (major) {
+      const rt = r * 0.58;
+      marks.push(
+        <text
+          key={`t${v}`}
+          x={cx + rt * Math.sin(a)}
+          y={cy - rt * Math.cos(a)}
+          fontSize={r * 0.2}
+          fill="#d5dbe1"
+          textAnchor="middle"
+          dominantBaseline="central"
+          style={{ fontFamily: "var(--font-digits)" }}
+        >
+          {v}
+        </text>,
+      );
+    }
+  }
+  return <>{marks}</>;
+}
+
+// Needle that follows --spd (km/h) on a 0..150 scale over 270 degrees.
+function Needle({ cx, cy, len }: { cx: number; cy: number; len: number }) {
+  return (
+    <g
+      style={{
+        transform: "rotate(calc(var(--spd) * 1.8deg - 135deg))",
+        transformOrigin: `${cx}px ${cy}px`,
+        transition: "transform 0.25s linear",
+      }}
+    >
+      <line x1={cx} y1={cy + len * 0.18} x2={cx} y2={cy - len} stroke="#ff7a1a" strokeWidth={2.4} strokeLinecap="round" />
+    </g>
+  );
+}
+
+function SmallGauge({ cx, cy, r, level, label }: { cx: number; cy: number; r: number; level: number; label: string }) {
+  const a = -60 + 120 * level;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={r} fill="#05080a" stroke="#2a2e34" strokeWidth={2} />
+      <path
+        d={`M ${cx - r * 0.7} ${cy - r * 0.2} A ${r * 0.74} ${r * 0.74} 0 0 1 ${cx + r * 0.7} ${cy - r * 0.2}`}
+        fill="none"
+        stroke="#4b535c"
+        strokeWidth={1.4}
+      />
+      <g style={{ transform: `rotate(${a}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
+        <line x1={cx} y1={cy + 2} x2={cx} y2={cy - r * 0.72} stroke="#ff7a1a" strokeWidth={1.6} strokeLinecap="round" />
+      </g>
+      <circle cx={cx} cy={cy} r={2.6} fill="#2a2e34" />
+      <text x={cx} y={cy + r * 0.55} fontSize={r * 0.28} fill="#8d96a0" textAnchor="middle">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+function Vent({ x, y, w = 120, h = 34 }: { x: number; y: number; w?: number; h?: number }) {
+  const slats = Array.from({ length: 5 }, (_, i) => y + 6 + (i * (h - 12)) / 4);
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={9} fill="#07080a" stroke="#2c3036" strokeWidth={1.5} />
+      {slats.map((sy) => (
+        <line key={sy} x1={x + 10} y1={sy} x2={x + w - 10} y2={sy} stroke="#23272d" strokeWidth={2.2} strokeLinecap="round" />
+      ))}
+    </g>
+  );
+}
+
+// --- Cars and pickups --------------------------------------------------------------
+
+function CarDash({ color, pickup, braking, reacting }: { color: string; pickup: boolean; braking: boolean; reacting: boolean }) {
+  const hoodTop = pickup ? 96 : 126;
+  const topCurve = "M 0 196 C 160 176 330 180 410 182 L 790 182 C 870 180 1040 176 1200 196";
+  return (
+    <svg viewBox="0 0 1200 400" className="absolute inset-0 h-full w-full" aria-hidden>
+      <defs>
+        <linearGradient id="hoodShade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.38" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.6" />
+        </linearGradient>
+        <linearGradient id="dashShade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2b2e34" />
+          <stop offset="0.35" stopColor="#17191d" />
+          <stop offset="1" stopColor="#0a0b0d" />
+        </linearGradient>
+        <linearGradient id="clusterGlass" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#0b1612" />
+          <stop offset="1" stopColor="#030706" />
+        </linearGradient>
+        <linearGradient id="doorShade" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#0b0c0e" />
+          <stop offset="1" stopColor="#1a1c20" />
+        </linearGradient>
+        <radialGradient id="screenGlow" cx="0.5" cy="0.5" r="0.7">
+          <stop offset="0" stopColor="#0b2a1c" />
+          <stop offset="1" stopColor="#031009" />
+        </radialGradient>
+      </defs>
+
+      {/* hood in the vehicle's paint, with a crease, scoops (pickup) and a dark cowl */}
+      <path d={`M 90 190 C 280 ${hoodTop + 14} 450 ${hoodTop} 600 ${hoodTop} C 750 ${hoodTop} 920 ${hoodTop + 14} 1110 190 Z`} fill={color} />
+      <path d={`M 90 190 C 280 ${hoodTop + 14} 450 ${hoodTop} 600 ${hoodTop} C 750 ${hoodTop} 920 ${hoodTop + 14} 1110 190 Z`} fill="url(#hoodShade)" />
+      <path d={`M 600 ${hoodTop} L 600 190`} stroke="#fff" strokeOpacity="0.14" strokeWidth="2" />
+      {pickup && (
+        <>
+          <path d={`M 330 186 C 380 ${hoodTop + 30} 450 ${hoodTop + 16} 520 ${hoodTop + 16} L 520 186 Z`} fill="#000" fillOpacity="0.18" />
+          <path d={`M 870 186 C 820 ${hoodTop + 30} 750 ${hoodTop + 16} 680 ${hoodTop + 16} L 680 186 Z`} fill="#000" fillOpacity="0.18" />
+        </>
+      )}
+      <path d={`M 150 ${hoodTop + 8} C 330 ${hoodTop - 6} 480 ${hoodTop - 10} 600 ${hoodTop - 10}`} fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="3" strokeLinecap="round" />
+      <path d="M 130 176 L 1070 176 L 1100 192 L 100 192 Z" fill="#050506" />
+      {/* parked wipers */}
+      <path d="M 330 178 L 560 160" stroke="#0a0a0b" strokeWidth="5" strokeLinecap="round" />
+      <path d="M 870 178 L 640 160" stroke="#0a0a0b" strokeWidth="5" strokeLinecap="round" />
+
+      {/* side mirrors */}
+      {[0, 1].map((i) => (
+        <g key={i} transform={i ? "translate(1152 0) scale(-1 1)" : "translate(48 0)"}>
+          <path d="M 18 156 Q 18 124 66 120 L 118 132 L 116 176 L 28 180 Z" fill={color} />
+          <path d="M 18 156 Q 18 124 66 120 L 118 132 L 116 176 L 28 180 Z" fill="url(#hoodShade)" />
+          <path d="M 40 150 L 104 146 L 102 168 L 44 170 Z" fill="#0d151d" />
+        </g>
+      ))}
+
+      {/* dashboard top, brow over the cluster, stitching */}
+      <path d={`${topCurve} L 1200 400 L 0 400 Z`} fill="url(#dashShade)" />
+      <path d={topCurve} fill="none" stroke="#fff" strokeOpacity="0.16" strokeWidth="2" />
+      <path d="M 0 216 C 160 196 330 200 410 202 L 790 202 C 870 200 1040 196 1200 216" fill="none" stroke="#ffc878" strokeOpacity="0.28" strokeWidth="1.6" strokeDasharray="7 6" />
+
+      {/* instrument binnacle */}
+      <path d="M 396 268 L 396 196 Q 396 160 440 160 L 760 160 Q 804 160 804 196 L 804 268 Z" fill="#08090b" stroke="#000" strokeWidth="2" />
+      <rect x="408" y="172" width="384" height="88" rx="24" fill="url(#clusterGlass)" stroke="#1c2024" strokeWidth="2" />
+      <SmallGauge cx={488} cy={224} r={26} level={0.7} label="FUEL" />
+      <SmallGauge cx={712} cy={224} r={26} level={0.45} label="TEMP" />
+      <circle cx={600} cy={220} r={46} fill="#05080a" stroke="#2a2e34" strokeWidth={2.5} />
+      <DialFace cx={600} cy={220} r={44} />
+      <Needle cx={600} cy={220} len={38} />
+      <circle cx={600} cy={220} r={4.5} fill="#2a2e34" stroke="#000" />
+      {/* warning lights */}
+      <circle cx={540} cy={186} r={4.5} fill={braking ? "#ff3b2a" : "#3a0f0c"} style={braking ? { filter: "drop-shadow(0 0 5px #ff3b2a)" } : undefined} />
+      <path d="M 660 192 L 666 181 L 672 192 Z" fill={reacting ? "#ffb12b" : "#3a2a08"} style={reacting ? { filter: "drop-shadow(0 0 5px #ffb12b)" } : undefined} />
+      <circle cx={560} cy={186} r={4.5} fill="#0d3b22" />
+      <circle cx={640} cy={186} r={4.5} fill="#10283e" />
+
+      {/* vents */}
+      <Vent x={110} y={218} />
+      <Vent x={236} y={222} w={104} h={30} />
+      <Vent x={1000} y={218} />
+
+      {/* centre stack: infotainment, hazard, climate */}
+      <rect x="822" y="196" width="150" height="76" rx="10" fill="url(#screenGlow)" stroke="#000" strokeWidth="2" />
+      <rect x="822" y="196" width="150" height="76" rx="10" fill="none" stroke="#2c3036" strokeWidth="3" />
+      <path d="M 872 302 L 897 302 L 884.5 286 Z" fill="none" stroke="#ff4b3a" strokeWidth="3" strokeLinejoin="round" />
+      {[846, 922].map((cx) => (
+        <g key={cx}>
+          <circle cx={cx} cy={330} r={16} fill="#0b0c0e" stroke="#30353b" strokeWidth="2" />
+          <line x1={cx} y1={330} x2={cx + 6} y2={319} stroke="#c9d0d7" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      ))}
+
+      {/* door panels with armrest and switches */}
+      <path d="M 0 400 L 0 236 L 92 262 L 170 400 Z" fill="url(#doorShade)" stroke="#000" strokeWidth="2" />
+      <path d="M 1200 400 L 1200 236 L 1108 262 L 1030 400 Z" fill="url(#doorShade)" stroke="#000" strokeWidth="2" transform="matrix(1 0 0 1 0 0)" />
+      <path d="M 12 300 L 100 322" stroke="#fff" strokeOpacity="0.14" strokeWidth="2" />
+      <path d="M 1188 300 L 1100 322" stroke="#fff" strokeOpacity="0.14" strokeWidth="2" />
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x={20 + i * 22} y={338 + i * 7} width="16" height="8" rx="2" fill="#2a2d33" />
+      ))}
+
+      {/* steering wheel: leather ring seen at an angle, centre marker, spokes */}
+      <ellipse cx="600" cy="456" rx="206" ry="150" fill="none" stroke="#0a0b0c" strokeWidth="34" />
+      <ellipse cx="600" cy="456" rx="206" ry="150" fill="none" stroke="#fff" strokeOpacity="0.11" strokeWidth="3" transform="translate(0 -12)" />
+      <ellipse cx="600" cy="456" rx="206" ry="150" fill="none" stroke="#ffc878" strokeOpacity="0.2" strokeWidth="1.4" strokeDasharray="6 6" />
+      <rect x="595" y="284" width="10" height="30" rx="3" fill="#c8452d" />
+      <path d="M 396 420 L 470 402 L 480 450 L 396 462 Z" fill="#0a0b0c" />
+      <path d="M 804 420 L 730 402 L 720 450 L 804 462 Z" fill="#0a0b0c" />
+    </svg>
+  );
+}
+
+// --- Jeepney -----------------------------------------------------------------------
+
+function JeepneyDash({ color, braking, reacting }: { color: string; braking: boolean; reacting: boolean }) {
+  return (
+    <svg viewBox="0 0 1200 400" className="absolute inset-0 h-full w-full" aria-hidden>
+      <defs>
+        <linearGradient id="jHood" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.4" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.55" />
+        </linearGradient>
+        <linearGradient id="jDash" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.22" />
+          <stop offset="0.3" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.55" />
+        </linearGradient>
+        <linearGradient id="jChrome" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f2f5f8" />
+          <stop offset="0.5" stopColor="#8a929b" />
+          <stop offset="1" stopColor="#d7dde3" />
+        </linearGradient>
+      </defs>
+      {/* flat hood with a chrome grille crest */}
+      <path d="M 170 196 L 230 156 L 970 156 L 1030 196 Z" fill={color} />
+      <path d="M 170 196 L 230 156 L 970 156 L 1030 196 Z" fill="url(#jHood)" />
+      <rect x="560" y="156" width="80" height="40" fill="url(#jChrome)" opacity="0.9" />
+      <path d="M 235 168 L 560 164" stroke="#fff" strokeOpacity="0.3" strokeWidth="3" strokeLinecap="round" />
+      {[0, 1].map((i) => (
+        <g key={i} transform={i ? "translate(1160 0) scale(-1 1)" : "translate(40 0)"}>
+          <rect x="30" y="116" width="86" height="64" rx="14" fill="#0b0e12" stroke="url(#jChrome)" strokeWidth="5" />
+          <path d="M 40 130 L 106 126 L 104 150 L 44 154 Z" fill="#1a2733" />
+        </g>
+      ))}
+
+      {/* painted dash with yellow stripe and chrome trim */}
+      <path d="M 0 206 L 1200 206 L 1200 400 L 0 400 Z" fill={color} />
+      <path d="M 0 206 L 1200 206 L 1200 400 L 0 400 Z" fill="url(#jDash)" />
+      <rect x="0" y="206" width="1200" height="8" fill="url(#jChrome)" />
+      <rect x="0" y="236" width="1200" height="16" fill="#f2b33d" />
+      <rect x="0" y="256" width="1200" height="4" fill="#c8452d" />
+
+      {/* single round gauge pod */}
+      <rect x="500" y="148" width="200" height="104" rx="22" fill="#0b0c0e" stroke="url(#jChrome)" strokeWidth="5" />
+      <circle cx="600" cy="204" r="42" fill="#05080a" stroke="#2a2e34" strokeWidth="2.5" />
+      <DialFace cx={600} cy={204} r={40} />
+      <Needle cx={600} cy={204} len={34} />
+      <circle cx={600} cy={204} r={4} fill="#2a2e34" stroke="#000" />
+      <circle cx={530} cy={166} r={4.5} fill={braking ? "#ff3b2a" : "#3a0f0c"} style={braking ? { filter: "drop-shadow(0 0 5px #ff3b2a)" } : undefined} />
+      <path d="M 664 172 L 670 161 L 676 172 Z" fill={reacting ? "#ffb12b" : "#3a2a08"} style={reacting ? { filter: "drop-shadow(0 0 5px #ffb12b)" } : undefined} />
+
+      {/* aftermarket radio and switches */}
+      <rect x="800" y="270" width="150" height="44" rx="6" fill="#0a0b0d" stroke="url(#jChrome)" strokeWidth="3" />
+      <rect x="812" y="280" width="62" height="24" rx="3" fill="#06150e" />
+      <circle cx="904" cy="292" r="9" fill="#1b1e22" stroke="#8a929b" strokeWidth="2" />
+      <circle cx="932" cy="292" r="9" fill="#1b1e22" stroke="#8a929b" strokeWidth="2" />
+      {[250, 290, 330].map((x) => (
+        <rect key={x} x={x} y="272" width="26" height="14" rx="3" fill="#0b0c0e" stroke="#8a929b" strokeWidth="1.5" />
+      ))}
+
+      {/* big thin steering wheel with a knob */}
+      <ellipse cx="600" cy="470" rx="244" ry="214" fill="none" stroke="#0b0c0d" strokeWidth="20" />
+      <ellipse cx="600" cy="470" rx="244" ry="214" fill="none" stroke="#fff" strokeOpacity="0.16" strokeWidth="2" transform="translate(0 -8)" />
+      <circle cx="404" cy="372" r="15" fill="url(#jChrome)" stroke="#000" strokeWidth="2" />
+      <path d="M 392 386 L 420 360" stroke="#0b0c0d" strokeWidth="10" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// --- Motorcycle --------------------------------------------------------------------
+
+function BikeCockpit({ color, braking, reacting }: { color: string; braking: boolean; reacting: boolean }) {
+  return (
+    <svg viewBox="0 0 1200 400" className="absolute inset-0 h-full w-full" aria-hidden>
+      <defs>
+        <linearGradient id="tankShade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.42" />
+          <stop offset="0.4" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.6" />
+        </linearGradient>
+        <linearGradient id="mirrorGlass" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#9fb4c9" />
+          <stop offset="0.5" stopColor="#3a4a5c" />
+          <stop offset="1" stopColor="#141c25" />
+        </linearGradient>
+        <linearGradient id="barChrome" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c9d0d7" />
+          <stop offset="0.5" stopColor="#4a5058" />
+          <stop offset="1" stopColor="#15171a" />
+        </linearGradient>
+      </defs>
+
+      {/* mirrors on stalks */}
+      {[0, 1].map((i) => (
+        <g key={i} transform={i ? "translate(1200 0) scale(-1 1)" : undefined}>
+          <path d="M 196 372 C 170 300 140 250 112 214" fill="none" stroke="#0e0f11" strokeWidth="8" strokeLinecap="round" />
+          <g transform="rotate(-14 96 180)">
+            <rect x="40" y="132" width="112" height="76" rx="22" fill="#0b0c0e" stroke="#000" strokeWidth="2" />
+            <rect x="48" y="140" width="96" height="60" rx="16" fill="url(#mirrorGlass)" />
+            <path d="M 58 150 L 100 146" stroke="#fff" strokeOpacity="0.5" strokeWidth="3" strokeLinecap="round" />
+          </g>
+        </g>
+      ))}
+
+      {/* tank with a highlight and filler cap */}
+      <path d="M 250 400 C 290 330 430 292 600 290 C 770 292 910 330 950 400 Z" fill={color} />
+      <path d="M 250 400 C 290 330 430 292 600 290 C 770 292 910 330 950 400 Z" fill="url(#tankShade)" />
+      <path d="M 330 372 C 400 326 500 310 600 308" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="600" cy="332" r="20" fill="#14161a" stroke="url(#barChrome)" strokeWidth="4" />
+
+      {/* instrument pod */}
+      <path d="M 520 300 L 520 210 Q 520 160 600 160 Q 680 160 680 210 L 680 300 Z" fill="#0b0c0e" stroke="#000" strokeWidth="2" />
+      <circle cx="600" cy="218" r="56" fill="#05080a" stroke="#2a2e34" strokeWidth="3" />
+      <DialFace cx={600} cy={218} r={54} />
+      <Needle cx={600} cy={218} len={46} />
+      <circle cx="600" cy="218" r="5" fill="#2a2e34" stroke="#000" />
+      <circle cx="548" cy="270" r="5" fill={braking ? "#ff3b2a" : "#3a0f0c"} style={braking ? { filter: "drop-shadow(0 0 5px #ff3b2a)" } : undefined} />
+      <path d="M 646 276 L 652 265 L 658 276 Z" fill={reacting ? "#ffb12b" : "#3a2a08"} style={reacting ? { filter: "drop-shadow(0 0 5px #ffb12b)" } : undefined} />
+      <rect x="696" y="236" width="104" height="44" rx="8" fill="#04100c" stroke="#2a2e34" strokeWidth="2.5" />
+
+      <g transform="translate(0 -34)">
+      {/* handlebars, grips, levers */}
+      <path d="M 600 350 C 450 340 300 350 166 380" fill="none" stroke="#050506" strokeWidth="20" strokeLinecap="round" />
+      <path d="M 600 350 C 750 340 900 350 1034 380" fill="none" stroke="#050506" strokeWidth="20" strokeLinecap="round" />
+      <path d="M 600 345 C 450 335 300 345 170 374" fill="none" stroke="url(#barChrome)" strokeWidth="6" strokeLinecap="round" />
+      <path d="M 600 345 C 750 335 900 345 1030 374" fill="none" stroke="url(#barChrome)" strokeWidth="6" strokeLinecap="round" />
+      <rect x="570" y="334" width="60" height="30" rx="8" fill="#16181c" stroke="#000" strokeWidth="2" />
+      <path d="M 240 370 C 200 344 160 330 118 326" fill="none" stroke="#0a0a0b" strokeWidth="7" strokeLinecap="round" />
+      <path d="M 960 370 C 1000 344 1040 330 1082 326" fill="none" stroke="#0a0a0b" strokeWidth="7" strokeLinecap="round" />
+
+      {/* gloved hands */}
+      {[0, 1].map((i) => (
+        <g key={i} transform={i ? "translate(1200 0) scale(-1 1)" : undefined}>
+          <ellipse cx="146" cy="384" rx="78" ry="44" fill="#1a1d22" stroke="#000" strokeWidth="2" />
+          <path d="M 80 372 C 110 356 150 352 196 360" fill="none" stroke="#fff" strokeOpacity="0.14" strokeWidth="3" strokeLinecap="round" />
+          {[0, 1, 2, 3].map((f) => (
+            <path key={f} d={`M ${92 + f * 12} ${396 + f * 2} Q 84 ${410 + f * 2} ${100 + f * 12} ${420}`} fill="none" stroke="#050506" strokeWidth="2.4" strokeLinecap="round" />
+          ))}
+          <path d="M 200 384 C 220 372 236 372 250 380 L 244 408 C 226 410 208 404 200 396 Z" fill="#15171b" stroke="#000" strokeWidth="2" />
+        </g>
+      ))}
+      </g>
+    </svg>
+  );
+}
+
+// --- Cabin furniture: roof, pillars, mirror (cars and jeepney) ------------------------
+
+function Cabin({ shape, phase, crash }: { shape: VehicleShape; phase: Phase; crash: boolean }) {
+  const swing = phase === "done" && crash ? -38 : phase === "braking" ? -24 : phase === "done" ? -4 : null;
+  return (
+    <>
+      <div className="absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b from-black to-[#0b0c0e]" />
+      <div
+        className="absolute inset-y-0 left-0 w-[16%] bg-gradient-to-r from-black to-[#0f1114]"
+        style={{ clipPath: "polygon(0 0, 55% 0, 100% 100%, 0 100%)" }}
+      />
+      <div
+        className="absolute inset-y-0 right-0 w-[16%] bg-gradient-to-l from-black to-[#0f1114]"
+        style={{ clipPath: "polygon(45% 0, 100% 0, 100% 100%, 0 100%)" }}
+      />
+      {/* rear-view mirror: reflective glass in a dark housing */}
+      <div className="absolute left-1/2 top-[7%] h-[5.5%] w-[15%] -translate-x-1/2 rounded-b-xl border border-black bg-[#0b0c0e] p-[3px] shadow-xl">
+        <div
+          className="h-full w-full rounded-b-lg"
+          style={{ background: "linear-gradient(160deg,#8aa0b8 0%,#33414f 45%,#10171f 100%)" }}
+        />
+      </div>
+      {shape === "jeepney" && (
+        <div
+          className="absolute left-[53%] top-[12%] origin-top"
+          style={{
+            transform: swing === null ? undefined : `rotate(${swing}deg)`,
+            transition: "transform 0.5s ease-out",
+            animation: swing === null ? "ornament-sway 3.4s ease-in-out infinite" : undefined,
+          }}
+        >
+          <svg width="30" height="86" viewBox="0 0 30 86">
+            <line x1="15" y1="0" x2="15" y2="46" stroke="#d9c9a0" strokeWidth="1.4" />
+            {[6, 14, 22, 30, 38].map((y) => (
+              <circle key={y} cx="15" cy={y} r="3.2" fill="#c8452d" stroke="#5a1a0e" />
+            ))}
+            <rect x="12.6" y="48" width="4.8" height="26" rx="1.2" fill="#f2b33d" stroke="#6b4a08" />
+            <rect x="7" y="55" width="16" height="4.8" rx="1.2" fill="#f2b33d" stroke="#6b4a08" />
+          </svg>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function DriverInterior({ shape, color, phase, crash, speedoRef, gapHudRef }: Props) {
+  const bike = shape === "motorcycle";
+  const jeep = shape === "jeepney";
+  const braking = phase === "braking" || (phase === "done" && crash);
+  const reacting = phase === "reacting";
+  const stage: CSSProperties = {
+    width: "min(112cqw, 120cqh)",
+    aspectRatio: "3 / 1",
+    ["--spd" as string]: 0,
+    fontFamily: "var(--font-digits)",
+  };
+  const fs = (k: number) => `calc(min(112cqw, 120cqh) * ${k})`;
+
+  return (
+    <div className="absolute inset-0" style={{ containerType: "size" }} aria-hidden>
+      {!bike && <Cabin shape={shape} phase={phase} crash={crash} />}
+
+      {/* fills the dash colour out to the edges when the view is wider than the stage */}
+      {!bike && (
+        <div
+          className="absolute inset-x-0 bottom-0"
+          style={{
+            height: "min(19.8cqw, 21.2cqh)",
+            background: jeep ? color : "linear-gradient(#17191d,#09090a)",
+          }}
+        />
+      )}
+
+      <div ref={speedoRef} className="spd-stage absolute bottom-0 left-1/2 -translate-x-1/2" style={stage}>
+        {bike ? (
+          <BikeCockpit color={color} braking={braking} reacting={reacting} />
+        ) : jeep ? (
+          <JeepneyDash color={color} braking={braking} reacting={reacting} />
+        ) : (
+          <CarDash color={color} pickup={shape === "pickup"} braking={braking} reacting={reacting} />
+        )}
+
+        {/* live digital speed: under the needle */}
+        <span
+          className="spd-digits glow-amber absolute -translate-x-1/2 font-bold leading-none"
+          style={{
+            left: X(600),
+            top: Y(bike ? 250 : jeep ? 226 : 240),
+            fontSize: fs(bike ? 0.021 : 0.018),
+          }}
+        />
+
+        {/* gap readout on the centre screen / radio / bike LCD */}
+        <div
+          className="absolute -translate-x-1/2 text-center leading-none"
+          style={{
+            left: X(bike ? 748 : jeep ? 843 : 897),
+            top: Y(bike ? 242 : jeep ? 279 : 204),
+            width: X(bike ? 96 : jeep ? 58 : 140),
+          }}
+        >
+          <div className="engrave !text-[0.9em]" style={{ fontSize: fs(0.0085) }}>
+            gap m
+          </div>
+          <div className="glow-green font-bold" style={{ fontSize: fs(bike ? 0.017 : jeep ? 0.015 : 0.022) }}>
+            <span ref={gapHudRef}>—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
