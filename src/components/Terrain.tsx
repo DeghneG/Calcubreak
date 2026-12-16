@@ -52,7 +52,7 @@ export function inPaddy(x: number, z: number) {
 // ---- Terrain mesh -------------------------------------------------------------------------
 
 function buildTerrain() {
-  const geo = new THREE.PlaneGeometry(700, 360, 280, 120);
+  const geo = new THREE.PlaneGeometry(700, 360, 220, 96);
   geo.rotateX(-Math.PI / 2);
   geo.translate(100, 0, 0);
   const pos = geo.attributes.position;

@@ -1,8 +1,8 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { Html, PerformanceMonitor } from "@react-three/drei";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Vehicle } from "./Vehicles";
 import Scenery from "./Scenery";
@@ -193,6 +193,7 @@ function World(props: SceneProps) {
 
   const t = useRef(0);
   const done = useRef(false);
+  const lastSpd = useRef<string | null>(null);
   const lastPhase = useRef<Phase>("idle");
   const mainRef = useRef<THREE.Group>(null);
   const ghostRef = useRef<THREE.Group>(null);
@@ -236,10 +237,12 @@ function World(props: SceneProps) {
     }
     if (speedoRef?.current) {
       const crashed = pm >= obstacleM;
-      speedoRef.current.style.setProperty(
-        "--spd",
-        String(Math.round(runId === 0 ? 0 : crashed ? 0 : speedAtKmh(main, time))),
-      );
+      // only touch the DOM when the rounded speed changes (it restyles the whole cockpit)
+      const spd = String(Math.round(runId === 0 ? 0 : crashed ? 0 : speedAtKmh(main, time)));
+      if (lastSpd.current !== spd) {
+        lastSpd.current = spd;
+        speedoRef.current.style.setProperty("--spd", spd);
+      }
     }
     if (ghostRef.current) ghostRef.current.position.x = pg;
 
@@ -289,15 +292,11 @@ function World(props: SceneProps) {
       const dist = Math.max(width / (2 * 0.52 * Math.max(aspect, 0.4)), 12);
       want = new THREE.Vector3(cx, 2 + dist * 0.22, dist);
       target = new THREE.Vector3(cx, 0.5, 0);
-      want = new THREE.Vector3(pm - 1.15, 0.95, 5.2); // TMPSHOT
-      target = new THREE.Vector3(pm - 1.15, 0.85, MAIN_Z); // TMPSHOT
     } else if (pov === "front") {
       // Head-on, just in front of the barrier, looking back at the oncoming vehicle.
       const cx = Math.max(Math.min(pm + 13, obstacleM - 0.5), pm + 3);
       want = new THREE.Vector3(cx, 2.6, 0);
       target = new THREE.Vector3(pm - 2, 1.0, 0);
-      want = new THREE.Vector3(pm + 3.6, 1.2, MAIN_Z + 2.6); // TMPSHOT
-      target = new THREE.Vector3(pm - 1.0, 0.8, MAIN_Z); // TMPSHOT
     } else if (pov === "top") {
       // Straight down; road runs left to right on screen.
       const span = Math.max(gap, 6) + carLen + 10;
@@ -420,8 +419,15 @@ function World(props: SceneProps) {
 }
 
 export default function Scene(props: SceneProps) {
+  // Render resolution adapts: start at up to 1.5x, and drop to 1x if the frame rate sags.
+  const [maxDpr, setMaxDpr] = useState(1.5);
   return (
-    <Canvas camera={{ position: [-18, 6, 0], fov: 55 }} dpr={[1, 2]}>
+    <Canvas
+      camera={{ position: [-18, 6, 0], fov: 55 }}
+      dpr={[1, maxDpr]}
+      gl={{ antialias: true, powerPreference: "high-performance" }}
+    >
+      <PerformanceMonitor onDecline={() => setMaxDpr(1)} onIncline={() => setMaxDpr(1.5)} flipflops={3} onFallback={() => setMaxDpr(1)} />
       <World {...props} />
     </Canvas>
   );

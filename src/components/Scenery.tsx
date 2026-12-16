@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { groundY, inPaddy, Terrain, Mountains, Paddies, Houses, Poles } from "./Terrain";
+import { groundY, Terrain, Mountains, Houses, Poles } from "./Terrain";
 
 // Roadside scenery, all drawn with instanced meshes so thousands of pieces cost a handful of
 // draw calls. Placement is deterministic (hash of the index), so every layer of a tree agrees
@@ -36,8 +36,7 @@ function Instances({
       o.rotation.set(0, 0, 0);
       o.scale.set(1, 1, 1);
       place(i, o, c);
-      // stand on the hills, and keep clear of the rice paddies
-      if (inPaddy(o.position.x, o.position.z)) o.scale.set(0, 0, 0);
+      // stand on the hills
       o.position.y += groundY(o.position.x, o.position.z);
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
@@ -65,30 +64,83 @@ function treeSpot(i: number, seed: number, sign: -1 | 1, zMin: number, zMax: num
   };
 }
 
-// Hand-painted leaf texture shared by the broad-leaf canopies and the shrubs. Instance colours
-// multiply it, so they stay pale (see leafTint) and only shade/tint the painted leaves.
-function LeafMaterial() {
-  const map = useMemo(() => {
-    const t = new THREE.TextureLoader().load("/leaves.png");
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(2, 1.5);
-    t.anisotropy = 4;
-    return t;
-  }, []);
-  useEffect(() => () => map.dispose(), [map]);
-  return <meshStandardMaterial map={map} color="#ffffff" roughness={0.9} flatShading />;
+// Cartoon foliage blob: a lumpy, scalloped ball whose underside is shaded and whose top is
+// sunlit, baked into vertex colours. Instance colours then pick the leaf hue.
+function blobGeometry(lump: number, seed: number) {
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const bump =
+      Math.sin(v.x * 4.3 + seed) * Math.sin(v.y * 5.1 + seed * 2) * Math.sin(v.z * 4.7 + seed * 3) +
+      0.45 * Math.sin(v.x * 9 + v.z * 8 + seed * 5);
+    const r = 1 + lump * bump;
+    pos.setXYZ(i, v.x * r, v.y * r * 0.9, v.z * r);
+    const t = THREE.MathUtils.clamp(v.y * 0.5 + 0.5, 0, 1);
+    const l = 0.4 + 0.6 * Math.pow(t, 0.85);
+    col[i * 3] = l;
+    col[i * 3 + 1] = l;
+    col[i * 3 + 2] = l;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const BLOB = blobGeometry(0.2, 1.7);
+const BLOB_SMALL = blobGeometry(0.16, 4.2);
+
+// Faceted boulders: a jittered low-poly solid with pale blue-grey tops and dark brown-grey sides.
+function rockGeometry(kind: number, seed: number) {
+  const base =
+    kind === 0
+      ? new THREE.DodecahedronGeometry(1, 0)
+      : kind === 1
+        ? new THREE.IcosahedronGeometry(1, 0)
+        : new THREE.OctahedronGeometry(1, 0);
+  const g = base.index ? base.toNonIndexed() : base;
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const h = frac(Math.sin((x * 12.9898 + y * 78.233 + z * 37.719 + seed) * 43758.5453));
+    const k = 0.7 + 0.6 * h;
+    pos.setXYZ(i, x * k * (1 + 0.15 * kind), y * k * 0.72, z * k);
+  }
+  g.computeVertexNormals();
+  const col = new Float32Array(pos.count * 3);
+  const n = g.attributes.normal;
+  const top = new THREE.Color("#b9c6cf");
+  const side = new THREE.Color("#6a6762");
+  const under = new THREE.Color("#3b3733");
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const ny = n.getY(i);
+    if (ny > 0.35) c.copy(side).lerp(top, THREE.MathUtils.smoothstep(ny, 0.35, 0.8));
+    else c.copy(under).lerp(side, THREE.MathUtils.smoothstep(ny, -0.5, 0.25));
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const ROCKS = [rockGeometry(0, 3.1), rockGeometry(1, 7.7), rockGeometry(2, 11.3)];
+
+// [hue, saturation, sunlit lightness]: lime, emerald, mid green, olive
+function species(t: number) {
+  return t < 0.25 ? [0.24, 0.8, 0.5] : t < 0.5 ? [0.38, 0.62, 0.3] : t < 0.75 ? [0.33, 0.58, 0.38] : [0.2, 0.62, 0.4];
 }
 
-// hue offset from pure green (-0.5..0.5), brightness 0 (shaded) .. 1 (sunlit) -> pale tint
-const leafTint = (c: THREE.Color, hue: number, bright: number) =>
-  c.setHSL(0.3 + hue * 0.12, 0.3, 0.5 + bright * 0.4);
+const foliage = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} />;
 
 const flat = (c: string) => <meshStandardMaterial color={c} roughness={0.95} flatShading />;
 
 // Conifers: a straight trunk carrying seven drooping tiers of boughs. Each tier is a cone whose
 // rim is notched into a star so it reads as layered branches instead of a smooth party hat.
-const TIERS = 7;
+const TIERS = 6;
 
 function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
   const tierGeo = useMemo(() => {
@@ -148,7 +200,7 @@ function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number;
 
 // Broad-leaf shade trees: a thick flared trunk that forks into three limbs, carrying a layered
 // canopy of eleven foliage clumps (lighter on top, darker underneath), in four leaf colours.
-const CLUMPS = 11;
+const CLUMPS = 16;
 const LIMB_DIRS = [0, 2.1, 4.2];
 
 function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
@@ -186,31 +238,34 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       const t = treeSpot(tree, seed, sign, zMin, zMax);
       const k = 0.85 + t.s * 0.45;
       const j = (q: number) => (rnd(tree * CLUMPS + n, 30 + q) - 0.5) * 0.7;
-      let r: number, h: number, sc: number, ang: number;
-      if (n < 6) {
-        // wide lower skirt of clumps
-        ang = (n / 6) * Math.PI * 2 + t.rot;
-        r = 2.1 + j(1);
-        h = 4.5 + j(2) * 0.8;
-        sc = 1.45 + j(3) * 0.4;
-      } else if (n < 10) {
-        ang = ((n - 6) / 4) * Math.PI * 2 + t.rot + 0.7;
-        r = 1.0 + j(1) * 0.6;
-        h = 5.7 + j(2) * 0.6;
-        sc = 1.4 + j(3) * 0.3;
+      let r: number, h: number, sc: number, ang: number, shade: number;
+      if (n < 7) {
+        // wide shaded skirt
+        ang = (n / 7) * Math.PI * 2 + t.rot;
+        r = 2.2 + j(1);
+        h = 4.4 + j(2) * 0.8;
+        sc = 1.5 + j(3) * 0.4;
+        shade = 0.7;
+      } else if (n < 12) {
+        ang = ((n - 7) / 5) * Math.PI * 2 + t.rot + 0.7;
+        r = 1.2 + j(1) * 0.6;
+        h = 5.5 + j(2) * 0.5;
+        sc = 1.45 + j(3) * 0.3;
+        shade = 0.95;
       } else {
-        ang = 0;
-        r = 0;
-        h = 6.5;
-        sc = 1.2;
+        // small bright highlight puffs on top
+        ang = ((n - 12) / 4) * Math.PI * 2 + t.rot * 2;
+        r = 0.55 + j(1) * 0.5;
+        h = 6.6 + j(2) * 0.4;
+        sc = 0.95 + j(3) * 0.25;
+        shade = 1.25;
       }
       o.position.set(t.x + Math.cos(ang) * r * k, h * k, t.z + Math.sin(ang) * r * k);
       o.rotation.set(rnd(i, 40) * 0.4, rnd(i, 41) * 6.28, rnd(i, 42) * 0.4);
-      o.scale.set(sc * k, sc * k * 0.78, sc * k);
-      const up = n >= 6;
-      // lower skirt is shaded, upper clumps catch the light; each species leans a different hue
-      const hue = t.t < 0.25 ? -0.3 : t.t < 0.5 ? 0.3 : t.t < 0.75 ? 0 : -0.5;
-      leafTint(c, hue + (rnd(i, 44) - 0.5) * 0.2, (up ? 0.75 : 0.25) + (rnd(i, 43) - 0.5) * 0.4 + (n === 10 ? 0.15 : 0));
+      o.scale.set(sc * k, sc * k * 0.8, sc * k);
+      const sp = species(t.t);
+      const hue = sp[0] + (rnd(i, 44) - 0.5) * 0.03 - (shade > 1 ? 0.025 : 0);
+      c.setHSL(hue, sp[1], Math.min(0.62, sp[2] * shade * (0.92 + rnd(i, 43) * 0.2)));
     },
     [seed, sign, zMin, zMax],
   );
@@ -225,15 +280,15 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
         {flat("#ffffff")}
       </Instances>
       <Instances count={count * CLUMPS} place={clump}>
-        <icosahedronGeometry args={[1, 1]} />
-        <LeafMaterial />
+        <primitive object={BLOB} attach="geometry" />
+        {foliage()}
       </Instances>
     </>
   );
 }
 
 function Grass() {
-  const COUNT = 5200;
+  const COUNT = 3400;
   const tuft = useMemo<Place>(
     () => (i, o, c) => {
       const side = rnd(i, 1) < 0.5 ? -1 : 1;
@@ -255,56 +310,95 @@ function Grass() {
 }
 
 function Rocks() {
-  const COUNT = 260;
-  const rock = useMemo<Place>(
-    () => (i, o, c) => {
-      const side = rnd(i, 1) < 0.5 ? -1 : 1;
-      const big = rnd(i, 8) > 0.9;
-      const dist = big ? 16 + rnd(i, 2) * 40 : 5.4 + rnd(i, 2) * 30;
-      const s = big ? 1.1 + rnd(i, 3) * 1.4 : 0.15 + rnd(i, 3) * 0.5;
-      o.position.set(X_MIN + rnd(i, 4) * (X_MAX - X_MIN), s * 0.3, side * dist);
-      o.rotation.set(rnd(i, 5) * 0.6, rnd(i, 6) * Math.PI * 2, rnd(i, 7) * 0.6);
-      o.scale.set(s * (0.9 + rnd(i, 9) * 0.5), s * 0.65, s * (0.9 + rnd(i, 10) * 0.5));
-      c.setHSL(0.08 + rnd(i, 11) * 0.06, 0.06 + rnd(i, 12) * 0.08, 0.26 + rnd(i, 13) * 0.14);
-    },
-    [],
-  );
+  const COUNT = 190;
+  const mk = (v: number) =>
+    ((i, o, c) => {
+      const k = i * 3 + v;
+      const side = rnd(k, 1) < 0.5 ? -1 : 1;
+      const big = rnd(k, 8) > 0.86;
+      const dist = big ? 14 + rnd(k, 2) * 60 : 5.4 + Math.pow(rnd(k, 2), 1.3) * 45;
+      const s = big ? 1.1 + rnd(k, 3) * 1.5 : 0.18 + rnd(k, 3) * 0.55;
+      o.position.set(X_MIN + rnd(k, 4) * (X_MAX - X_MIN), s * 0.3, side * dist);
+      o.rotation.set(rnd(k, 5) * 0.4, rnd(k, 6) * Math.PI * 2, rnd(k, 7) * 0.4);
+      o.scale.set(s * (0.9 + rnd(k, 9) * 0.6), s * (0.8 + rnd(k, 14) * 0.5), s * (0.9 + rnd(k, 10) * 0.6));
+      c.setHSL(0.07 + rnd(k, 11) * 0.08, 0.1 * rnd(k, 12), 0.82 + rnd(k, 13) * 0.18);
+    }) as Place;
+  const places = useMemo(() => [mk(0), mk(1), mk(2)], []);
   return (
-    <Instances count={COUNT} place={rock}>
-      <icosahedronGeometry args={[1, 0]} />
-      {flat("#ffffff")}
-    </Instances>
+    <>
+      {ROCKS.map((g, v) => (
+        <Instances key={v} count={COUNT} place={places[v]}>
+          <primitive object={g} attach="geometry" />
+          {foliage()}
+        </Instances>
+      ))}
+    </>
   );
 }
 
 // Low shrubs along the verge, round the houses and across the meadows.
 function Bushes() {
-  const COUNT = 260;
-  const bush = useMemo<Place>(
+  const COUNT = 320;
+  // each bush: one wide dark base mound plus four lighter puffs piled on top
+  const PUFF = [
+    [-0.42, 0.34, 0.1, 0.62],
+    [0.4, 0.3, -0.1, 0.66],
+    [0.02, 0.52, 0.02, 0.6],
+    [-0.05, 0.3, 0.3, 0.5],
+  ];
+  const info = (b: number) => {
+    const side = rnd(b, 1) < 0.5 ? -1 : 1;
+    const near = rnd(b, 2) < 0.55;
+    return {
+      x: X_MIN + rnd(b, 5) * (X_MAX - X_MIN),
+      z: side * (near ? 5.8 + rnd(b, 3) * 4 : 11 + rnd(b, 3) * 55),
+      sc: 0.55 + rnd(b, 4) * 0.9,
+      rot: rnd(b, 6) * 6,
+      sp: species(rnd(b, 7)),
+    };
+  };
+  const base = useMemo<Place>(
     () => (i, o, c) => {
-      const side = rnd(i, 1) < 0.5 ? -1 : 1;
-      const near = rnd(i, 2) < 0.55;
-      const z = side * (near ? 5.8 + rnd(i, 3) * 4 : 11 + rnd(i, 3) * 50);
-      const sc = 0.5 + rnd(i, 4) * 0.9;
-      o.position.set(X_MIN + rnd(i, 5) * (X_MAX - X_MIN), 0.35 * sc, z);
-      o.rotation.y = rnd(i, 6) * 6;
-      o.scale.set(sc * 1.3, sc * 0.85, sc * 1.1);
-      leafTint(c, rnd(i, 7) - 0.5, 0.2 + rnd(i, 8) * 0.4);
+      const b = info(i);
+      o.position.set(b.x, 0.12 * b.sc, b.z);
+      o.rotation.y = b.rot;
+      o.scale.set(b.sc * 1.25, b.sc * 0.62, b.sc * 1.0);
+      c.setHSL(b.sp[0], b.sp[1] * 0.9, b.sp[2] * 0.62);
     },
     [],
   );
+  const puff = useMemo<Place>(
+    () => (i, o, c) => {
+      const b = info(Math.floor(i / 4));
+      const [dx, dy, dz, r] = PUFF[i % 4];
+      const ca = Math.cos(b.rot);
+      const sa = Math.sin(b.rot);
+      o.position.set(b.x + (dx * ca - dz * sa) * b.sc * 1.25, dy * b.sc, b.z + (dx * sa + dz * ca) * b.sc);
+      o.rotation.y = b.rot + i;
+      o.scale.set(r * b.sc, r * b.sc * 0.82, r * b.sc);
+      c.setHSL(b.sp[0] - 0.01, b.sp[1], Math.min(0.62, b.sp[2] * (1.0 + (i % 3) * 0.08)));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   return (
-    <Instances count={COUNT} place={bush}>
-      <icosahedronGeometry args={[0.7, 1]} />
-      <LeafMaterial />
-    </Instances>
+    <>
+      <Instances count={COUNT} place={base}>
+        <primitive object={BLOB} attach="geometry" />
+        {foliage()}
+      </Instances>
+      <Instances count={COUNT * 4} place={puff}>
+        <primitive object={BLOB_SMALL} attach="geometry" />
+        {foliage()}
+      </Instances>
+    </>
   );
 }
 
 // Wildflowers: tiny white, yellow, pink and violet dots scattered on the grass.
 const FLOWER_COLORS = ["#f4f1e4", "#f2d34a", "#e98fb0", "#a58be0", "#f08a4b"];
 function Flowers() {
-  const COUNT = 1100;
+  const COUNT = 700;
   const flower = useMemo<Place>(
     () => (i, o, c) => {
       const side = rnd(i, 1) < 0.5 ? -1 : 1;
@@ -337,12 +431,11 @@ function Shoulders() {
 }
 
 // `hideNearRight`: the side camera sits on the +z side, so trees there would block the view.
-export default function Scenery({ hideNearRight, wet }: { hideNearRight: boolean; wet: boolean }) {
+function Scenery({ hideNearRight, wet }: { hideNearRight: boolean; wet: boolean }) {
   return (
     <group>
       <Terrain />
       <Mountains wet={wet} />
-      <Paddies />
       <Houses hideNearRight={hideNearRight} />
       <Poles />
       <Shoulders />
@@ -354,18 +447,26 @@ export default function Scenery({ hideNearRight, wet }: { hideNearRight: boolean
       <Pines count={14} seed={1} sign={-1} zMin={9.5} zMax={13} />
       <RoundTrees count={12} seed={2} sign={-1} zMin={9.5} zMax={13.5} />
       <RoundTrees count={10} seed={3} sign={-1} zMin={14} zMax={20} />
-      <Pines count={70} seed={4} sign={1} zMin={46} zMax={120} />
-      <Pines count={70} seed={5} sign={-1} zMin={46} zMax={120} />
+      <Pines count={50} seed={4} sign={1} zMin={46} zMax={120} />
+      <Pines count={50} seed={5} sign={-1} zMin={46} zMax={120} />
       <RoundTrees count={40} seed={6} sign={1} zMin={44} zMax={110} />
       <RoundTrees count={40} seed={10} sign={-1} zMin={44} zMax={110} />
-      <Pines count={110} seed={11} sign={1} zMin={120} zMax={200} />
-      <Pines count={110} seed={12} sign={-1} zMin={120} zMax={200} />
+      {/* the old paddy belt is now woodland */}
+      <RoundTrees count={34} seed={13} sign={-1} zMin={20} zMax={42} />
+      <Pines count={22} seed={14} sign={-1} zMin={20} zMax={42} />
+      <Pines count={60} seed={11} sign={1} zMin={120} zMax={200} />
+      <Pines count={60} seed={12} sign={-1} zMin={120} zMax={200} />
       {/* near right (+z): hidden in the side view */}
       <group visible={!hideNearRight}>
         <Pines count={12} seed={7} sign={1} zMin={9.5} zMax={13} />
         <RoundTrees count={10} seed={8} sign={1} zMin={9.5} zMax={13.5} />
         <RoundTrees count={8} seed={9} sign={1} zMin={14} zMax={20} />
+        <RoundTrees count={34} seed={15} sign={1} zMin={20} zMax={42} />
+        <Pines count={22} seed={16} sign={1} zMin={20} zMax={42} />
       </group>
     </group>
   );
 }
+
+// Static scenery: only redraw the React tree when the weather or camera side changes.
+export default memo(Scenery);

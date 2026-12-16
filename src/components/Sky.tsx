@@ -56,7 +56,7 @@ type Puff = { x: number; y: number; z: number; w: number; h: number };
 /** Clusters of soft puffs on a ring around the scene, laid out deterministically. */
 function makeClouds(): Puff[][] {
   const out: Puff[][] = [];
-  const N = 16;
+  const N = 11;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2 + Math.sin(i * 12.9898) * 0.25;
     const r = 300 + ((i * 37) % 5) * 12;
