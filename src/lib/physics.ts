@@ -139,3 +139,18 @@ export function impactSpeedKmh(input: BrakeInput, obstacleM: number): number {
   const vSq = v * v - 2 * input.mu * G * (obstacleM - reactionM);
   return vSq <= 0 ? 0 : toKmh(Math.sqrt(vSq));
 }
+
+// Highest speed (km/h) at which the vehicle still stops within `gapM` metres of the hazard.
+export function maxSafeSpeedKmh(mu: number, reactionS: number, gapM: number): number {
+  const a = mu * G;
+  // reaction*v + v^2/(2a) = gap  ->  v = a * (-t + sqrt(t^2 + 2*gap/a))
+  const v = a * (-reactionS + Math.sqrt(reactionS * reactionS + (2 * gapM) / a));
+  return toKmh(Math.max(v, 0));
+}
+
+// Longest reaction time (s) that still stops within `gapM` metres at this speed. Negative = even
+// instant braking is not enough.
+export function maxReactionS(speedKmh: number, mu: number, gapM: number): number {
+  const v = toMs(speedKmh);
+  return (gapM - (v * v) / (2 * mu * G)) / v;
+}

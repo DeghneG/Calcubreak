@@ -2114,8 +2114,6 @@ function Cruiser({ len, color, mats }: { len: number; color: string; mats: Mats 
   );
   const black = mats.paintOf(color);
   const wheelMats: Mats = { ...mats, rim: mats.paintOf("#3a3e44"), chrome: mats.paintOf("#3a3e44") };
-  const jacket = mats.paintOf("#2a2d33");
-  const jeans = mats.paintOf("#1c2733");
   const amber = <meshBasicMaterial color="#ff9a1f" {...mats.base} />;
   const forkTop: Pt = [fx - 0.34, 1.02];
 
@@ -2184,13 +2182,17 @@ function Cruiser({ len, color, mats }: { len: number; color: string; mats: Mats 
         {mats.dark}
       </mesh>
       {/* headlight with a bikini fairing */}
-      <mesh position={[fx + 0.02, 0.98, 0]} scale={[0.8, 1, 1]}>
-        <sphereGeometry args={[0.13, 14, 12]} />
+      <mesh position={[fx - 0.1, 0.98, 0]} scale={[1.1, 1, 1]}>
+        <sphereGeometry args={[0.15, 14, 12]} />
         {mats.dark}
       </mesh>
-      <mesh position={[fx - 0.06, 0.98, 0]} scale={[0.55, 1, 1]}>
-        <sphereGeometry args={[0.16, 14, 12]} />
+      <mesh position={[fx - 0.03, 0.98, 0]} scale={[0.35, 1, 1]}>
+        <sphereGeometry args={[0.125, 16, 12]} />
         {mats.lamp}
+      </mesh>
+      <mesh position={[fx - 0.005, 0.98, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.135, 0.016, 8, 24]} />
+        {mats.chrome}
       </mesh>
       <mesh position={[fx - 0.12, 1.1, 0]} rotation={[0, 0, -0.5]} scale={[0.45, 1, 1.2]}>
         <sphereGeometry args={[0.17, 14, 12]} />
@@ -2288,36 +2290,18 @@ function Cruiser({ len, color, mats }: { len: number; color: string; mats: Mats 
         {mats.red}
       </mesh>
 
-      {/* rider: upright, arms up to the bar, legs forward to the pegs */}
-      <mesh position={[-1.43, 1.3, 0]} rotation={[0, 0, 0.12]}>
-        <boxGeometry args={[0.28, 0.58, 0.38]} />
-        {jacket}
-      </mesh>
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <Strip a={[-1.4, 1.5]} b={[forkTop[0] - 0.14, 1.15]} z={s * 0.3} t={0.1} d={0.1}>
-            {jacket}
-          </Strip>
-          <Strip a={[-1.45, 0.88]} b={[-1.0, 0.78]} z={s * 0.2} t={0.16} d={0.16}>
-            {jeans}
-          </Strip>
-          <Strip a={[-1.0, 0.78]} b={[-0.95, 0.34]} z={s * 0.2} t={0.14} d={0.14}>
-            {jeans}
-          </Strip>
-          <mesh position={[-0.9, 0.3, s * 0.2]}>
-            <boxGeometry args={[0.26, 0.1, 0.12]} />
-            {mats.dark}
-          </mesh>
-        </group>
-      ))}
-      <mesh position={[-1.4, 1.78, 0]}>
-        <sphereGeometry args={[0.2, 16, 14]} />
-        {mats.paintOf("#1a1b1d")}
-      </mesh>
-      <mesh position={[-1.28, 1.77, 0]}>
-        <boxGeometry args={[0.1, 0.1, 0.3]} />
-        {mats.glass}
-      </mesh>
+      {/* rider: upright in a leather jacket, arms to the bar, legs forward to the pegs */}
+      <Rider
+        hip={[-1.45, 0.9]}
+        sh={[-1.38, 1.42]}
+        head={[-1.3, 1.68]}
+        knee={[-1.0, 0.8]}
+        foot={[-0.95, 0.34]}
+        grip={[forkTop[0] - 0.12, 1.13]}
+        helmet="#d8d2c0"
+        jacket="#5a3d2b"
+        mats={mats}
+      />
     </>
   );
 }

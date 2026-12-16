@@ -287,25 +287,138 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
   );
 }
 
+// Stylised grass: fans of tapered blades, dark at the root fading to a light tip, with every other
+// blade a shade lighter (like flat-colour illustrations). Four shapes are instanced separately.
+type BladeOpts = { blades: number; h: number; w: number; spread: number; lean: number; seed: number };
+function bladeTuft({ blades, h, w, spread, lean, seed }: BladeOpts) {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const root = new THREE.Color("#1d5a2b");
+  const mid = new THREE.Color("#3f9a45");
+  const tip = new THREE.Color("#8fd16a");
+  const tmp = new THREE.Color();
+  const push = (x: number, y: number, z: number, c: THREE.Color) => {
+    pos.push(x, y, z);
+    col.push(c.r, c.g, c.b);
+  };
+  for (let b = 0; b < blades; b++) {
+    const k = seed * 97 + b;
+    const ang = (b / blades) * Math.PI * 2 + rnd(k, 1) * 0.8;
+    const fan = (rnd(k, 2) - 0.5) * 2; // -1..1 across the tuft, so outer blades lean more
+    const dx = Math.cos(ang);
+    const dz = Math.sin(ang);
+    const px = -dz;
+    const pz = dx;
+    const bx = dx * spread * 0.25 * rnd(k, 3);
+    const bz = dz * spread * 0.25 * rnd(k, 3);
+    const hh = h * (0.55 + rnd(k, 4) * 0.6) * (1 - Math.abs(fan) * 0.15);
+    const ww = w * (0.8 + rnd(k, 5) * 0.5);
+    const leanM = lean * spread * (0.4 + Math.abs(fan) * 0.6);
+    const light = b % 2 === 0 ? 1 : 0.78;
+    const at = (t: number, hw: number, c: THREE.Color) => {
+      const o = leanM * t * t;
+      const y = hh * t;
+      return [
+        [bx + dx * o - px * hw, y, bz + dz * o - pz * hw, c],
+        [bx + dx * o + px * hw, y, bz + dz * o + pz * hw, c],
+      ] as const;
+    };
+    const cb = tmp.clone().copy(root).multiplyScalar(light);
+    const cm = new THREE.Color().copy(mid).multiplyScalar(light);
+    const ct = new THREE.Color().copy(tip).multiplyScalar(light);
+    const [b0, b1] = at(0, ww / 2, cb);
+    const [m0, m1] = at(0.5, ww * 0.42, cm);
+    const tipO = leanM;
+    const tipP: [number, number, number] = [bx + dx * tipO, hh, bz + dz * tipO];
+    for (const v of [b0, b1, m1, b0, m1, m0]) push(v[0], v[1], v[2], v[3]);
+    for (const v of [m0, m1]) push(v[0], v[1], v[2], v[3]);
+    push(tipP[0], tipP[1], tipP[2], ct);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// A reed: thin curved stems, each ending in a little star-shaped seed head.
+function reedGeometry() {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const stem = new THREE.Color("#4f7a3a");
+  const head = new THREE.Color("#7a6a3c");
+  const push = (x: number, y: number, z: number, c: THREE.Color) => {
+    pos.push(x, y, z);
+    col.push(c.r, c.g, c.b);
+  };
+  for (let b = 0; b < 4; b++) {
+    const a = b * 1.6 + 0.4;
+    const hh = 0.9 + rnd(b, 21) * 0.5;
+    const lx = Math.cos(a) * 0.22;
+    const lz = Math.sin(a) * 0.22;
+    const w = 0.012;
+    push(-w, 0, 0, stem); push(w, 0, 0, stem); push(lx + w, hh, lz, stem);
+    push(-w, 0, 0, stem); push(lx + w, hh, lz, stem); push(lx - w, hh, lz, stem);
+    for (let k = 0; k < 3; k++) {
+      const ha = k * 2.1;
+      push(lx, hh, lz, head);
+      push(lx + Math.cos(ha) * 0.09, hh + 0.11, lz + Math.sin(ha) * 0.09, head);
+      push(lx + Math.cos(ha + 0.35) * 0.02, hh + 0.01, lz + Math.sin(ha + 0.35) * 0.02, head);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+const GRASS_SHAPES = [
+  bladeTuft({ blades: 8, h: 0.62, w: 0.1, spread: 0.5, lean: 1.0, seed: 1 }), // tall fan
+  bladeTuft({ blades: 6, h: 0.5, w: 0.07, spread: 0.22, lean: 0.8, seed: 2 }), // narrow upright
+  bladeTuft({ blades: 10, h: 0.42, w: 0.06, spread: 0.7, lean: 1.2, seed: 3 }), // low spiky clump
+];
+const REED = reedGeometry();
+
 function Grass() {
-  const COUNT = 3400;
-  const tuft = useMemo<Place>(
+  const COUNT = 850;
+  const mk = (v: number) =>
+    ((i, o, c) => {
+      const k = i * 4 + v;
+      const side = rnd(k, 1) < 0.5 ? -1 : 1;
+      const z = side * (5.1 + Math.pow(rnd(k, 2), 1.6) * 34);
+      const sc = 0.7 + rnd(k, 3) * 1.1;
+      o.position.set(X_MIN + rnd(k, 4) * (X_MAX - X_MIN), 0, z);
+      o.rotation.y = rnd(k, 5) * Math.PI * 2;
+      o.scale.set(sc, sc * (0.8 + rnd(k, 8) * 0.5), sc);
+      c.setHSL(0.22 + rnd(k, 6) * 0.08, 0.35, 0.8 + rnd(k, 7) * 0.2);
+    }) as Place;
+  const places = useMemo(() => [mk(0), mk(1), mk(2)], []);
+  const reeds = useMemo<Place>(
     () => (i, o, c) => {
-      const side = rnd(i, 1) < 0.5 ? -1 : 1;
-      const z = side * (5.1 + Math.pow(rnd(i, 2), 1.6) * 34);
-      const s = 0.5 + rnd(i, 3) * 0.8;
-      o.position.set(X_MIN + rnd(i, 4) * (X_MAX - X_MIN), 0.2 * s, z);
-      o.rotation.y = rnd(i, 5) * Math.PI;
-      o.scale.set(s, s, s);
-      c.setHSL(0.2 + rnd(i, 6) * 0.1, 0.5, 0.13 + rnd(i, 7) * 0.14);
+      const side = rnd(i, 31) < 0.5 ? -1 : 1;
+      o.position.set(X_MIN + rnd(i, 34) * (X_MAX - X_MIN), 0, side * (5.6 + rnd(i, 32) * 12));
+      o.rotation.y = rnd(i, 35) * Math.PI * 2;
+      const sc = 0.8 + rnd(i, 33) * 0.7;
+      o.scale.set(sc, sc, sc);
+      c.setHSL(0.2 + rnd(i, 36) * 0.08, 0.3, 0.85 + rnd(i, 37) * 0.15);
     },
     [],
   );
+  const mat = <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} flatShading />;
   return (
-    <Instances count={COUNT} place={tuft}>
-      <coneGeometry args={[0.07, 0.4, 4]} />
-      {flat("#ffffff")}
-    </Instances>
+    <>
+      {GRASS_SHAPES.map((g, v) => (
+        <Instances key={v} count={COUNT} place={places[v]}>
+          <primitive object={g} attach="geometry" />
+          {mat}
+        </Instances>
+      ))}
+      <Instances count={220} place={reeds}>
+        <primitive object={REED} attach="geometry" />
+        {mat}
+      </Instances>
+    </>
   );
 }
 

@@ -5,6 +5,8 @@ import {
   impactSpeedKmh,
   kineticEnergyKJ,
   loadFactor,
+  maxReactionS,
+  maxSafeSpeedKmh,
   passengersFor,
   positionAt,
   speedAtKmh,
@@ -122,5 +124,23 @@ describe("passengers", () => {
     expect(passengersFor(0)).toBe(0);
     expect(passengersFor(AVG_PERSON_KG * 12)).toBe(12);
     expect(passengersFor(AVG_PERSON_KG * 12 + 20)).toBe(12);
+  });
+});
+
+describe("what-would-have-saved-you helpers", () => {
+  it("the max safe speed stops exactly at the gap", () => {
+    const v = maxSafeSpeedKmh(0.4, 1.5, 40);
+    const d = stoppingDistances({ speedKmh: v, mu: 0.4, reactionS: 1.5 });
+    expect(d.totalM).toBeCloseTo(40, 3);
+  });
+
+  it("the max reaction time stops exactly at the gap", () => {
+    const t = maxReactionS(60, 0.7, 40);
+    const d = stoppingDistances({ speedKmh: 60, mu: 0.7, reactionS: t });
+    expect(d.totalM).toBeCloseTo(40, 3);
+  });
+
+  it("is negative when braking alone needs more than the gap", () => {
+    expect(maxReactionS(100, 0.4, 20)).toBeLessThan(0);
   });
 });

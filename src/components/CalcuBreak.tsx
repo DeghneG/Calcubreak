@@ -11,6 +11,8 @@ import {
   impactSpeedKmh,
   kineticEnergyKJ,
   loadFactor,
+  maxReactionS,
+  maxSafeSpeedKmh,
   passengersFor,
   stoppingDistances,
   type SurfaceId,
@@ -743,6 +745,30 @@ export default function CalcuBreak() {
   const margin = obstacleM - d.totalM;
   const span = Math.max(d.totalM, obstacleM) * 1.08;
   const pct = (m: number) => `${(m / span) * 100}%`;
+  // After a run: what would have changed the outcome.
+  const hints: string[] = [];
+  if (phase === "done") {
+    const crashed = impact > 0;
+    const vMax = Math.floor(maxSafeSpeedKmh(mu, reactionS, obstacleM));
+    const tMax = maxReactionS(speedKmh, mu, obstacleM);
+    if (crashed) {
+      if (vMax >= 5) hints.push(`Slow down to ${vMax} km/h or less (you were doing ${speedKmh}).`);
+      else hints.push("The gap is too short for any normal speed. The obstacle is simply too close to this brake point.");
+      if (tMax < 0) hints.push(`Even instant braking would not do it: braking alone needs ${d.brakingM.toFixed(1)} m and the gap is ${obstacleM.toFixed(0)} m.`);
+      else if (tMax >= 0.2) hints.push(`React within ${tMax.toFixed(1)} s (yours was ${reactionS.toFixed(1)} s).`);
+      const latest = Math.floor(obstacleAt - d.totalM);
+      if (latest >= 0 && latest < startM) hints.push(`Start braking by ${latest} m from the start line (you braked at ${startM} m).`);
+      if (surface !== "dry") {
+        const dry = stoppingDistances({ speedKmh, mu: SURFACES.dry.mu * loadFactor(massKg), reactionS });
+        if (dry.totalM <= obstacleM) hints.push(`On a dry road you would have stopped ${(obstacleM - dry.totalM).toFixed(1)} m short.`);
+      }
+    } else {
+      if (margin < 5) hints.push(`Close call, only ${margin.toFixed(1)} m to spare. A little more speed or a slower reaction and this is a crash.`);
+      else hints.push(`Comfortable: ${margin.toFixed(1)} m to spare.`);
+      hints.push(`Fastest you could go here and still stop: ${vMax} km/h.`);
+      if (tMax < 5) hints.push(`Slowest reaction that still works: ${tMax.toFixed(1)} s.`);
+    }
+  }
   const running = phase === "approach" || phase === "reacting" || phase === "braking";
 
   return (
@@ -840,6 +866,38 @@ export default function CalcuBreak() {
         <p className="engrave text-center text-[11px]">
           Click the road to set the brake point: <b>{startM} m</b> from the start
         </p>
+        {phase === "done" && (
+          <section
+            aria-label="Run summary"
+            className={`rounded-lg border p-3 text-sm ${impact > 0 ? "border-[#c8452d]/60 bg-[#c8452d]/10" : "border-[#2f7f79]/60 bg-[#2f7f79]/10"}`}
+          >
+            <h3 className={`mb-2 text-base font-semibold ${impact > 0 ? "text-[#ff8a73]" : "text-[#6fd1c9]"}`}>
+              {impact > 0 ? `Crash at ${Math.round(impact)} km/h` : `Stopped ${margin.toFixed(1)} m short`}
+            </h3>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <dt className="text-white/60">Reaction distance</dt>
+              <dd className="text-right font-semibold">{d.reactionM.toFixed(1)} m</dd>
+              <dt className="text-white/60">Braking distance</dt>
+              <dd className="text-right font-semibold">{d.brakingM.toFixed(1)} m</dd>
+              <dt className="text-white/60">Total needed</dt>
+              <dd className="text-right font-semibold">{d.totalM.toFixed(1)} m</dd>
+              <dt className="text-white/60">Gap available</dt>
+              <dd className="text-right font-semibold">{obstacleM.toFixed(1)} m</dd>
+              <dt className="text-white/60">Braking time</dt>
+              <dd className="text-right font-semibold">{d.brakingS.toFixed(1)} s</dd>
+              <dt className="text-white/60">{impact > 0 ? "Impact energy" : "Energy absorbed"}</dt>
+              <dd className="text-right font-semibold">{Math.round(impact > 0 ? impactKJ : energyKJ)} kJ</dd>
+            </dl>
+            <p className="mt-3 text-[11px] font-semibold tracking-widest text-white/50">
+              {impact > 0 ? "WHAT WOULD HAVE SAVED YOU" : "TAKEAWAYS"}
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-white/85">
+              {hints.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         {runId > 0 && (
           <button
             type="button"
