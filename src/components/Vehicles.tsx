@@ -1128,128 +1128,354 @@ function Passengers({ count, cabinLen, mats, len }: { count: number; cabinLen: n
   return <>{people}</>;
 }
 
+// Arch cut-out points for a side profile walked left-to-right along its bottom edge.
+function archPts(cx: number, cy: number, R: number, yb: number, steps = 14): Pt[] {
+  const pts: Pt[] = [[cx - R, yb], [cx - R, cy]];
+  for (let i = 1; i < steps; i++) {
+    const t = Math.PI - (i * Math.PI) / steps;
+    pts.push([cx + R * Math.cos(t), cy + R * Math.sin(t)]);
+  }
+  pts.push([cx + R, cy], [cx + R, yb]);
+  return pts;
+}
+
+// Traditional Philippine jeepney, after the photographs: long flat-topped hood between two
+// rounded fenders, round chrome-rimmed lamps, slatted grille and a chunky chrome push-bar; an
+// upright windshield under a sloping name board; an open passenger body with a waist panel,
+// painted route banner, chrome rails, rolled curtains, a crowned roof and a rear step.
 function Jeepney({ len, mats, passengers }: { len: number; mats: Mats; passengers: number }) {
   const W = 2.0;
   const cabinLen = len - 1.7;
   const cabinC = -(1.7 + cabinLen / 2);
-  const hood = useMemo(
-    () =>
-      extrude(
-        [
-          [0, 0.45],
-          [0, 0.95],
-          [-0.3, 1.18],
-          [-1.72, 1.26],
-          [-1.72, 0.45],
-        ],
-        W - 0.1,
-        0.05,
-      ),
-    [],
+  const wx = [-1.05, -(len - 1.95)];
+  const roofLen = len - 1.6;
+  const roofC = -(len + 1.5) / 2;
+  const bannerLen = cabinLen - 0.5;
+  const bannerC = cabinC - 0.05;
+
+  const { fender, hood, panel, roof, bannerTex, signTex } = useMemo(() => {
+    const fenderG = extrude(
+      [
+        [-0.08, 0.5],
+        [-0.08, 0.96],
+        [-0.18, 1.08],
+        [-1.75, 1.08],
+        [-1.75, 0.42],
+        ...archPts(wx[0], 0.45, 0.6, 0.42),
+        [-0.08, 0.42],
+      ],
+      W - 0.1,
+      0.03,
+    );
+    const hoodG = extrude(
+      [
+        [-0.14, 1.04],
+        [-0.22, 1.27],
+        [-1.75, 1.32],
+        [-1.75, 1.04],
+      ],
+      1.0,
+      0.035,
+    );
+    const panelG = extrude(
+      [
+        [-1.75, 1.12],
+        [-len + 0.05, 1.12],
+        [-len + 0.05, 0.42],
+        ...archPts(wx[1], 0.45, 0.58, 0.42),
+        [-1.75, 0.42],
+      ],
+      0.08,
+      0,
+    );
+    // crowned roof: cross-section in (z, y), extruded along the vehicle
+    const hw = (W + 0.14) / 2;
+    const sh = new THREE.Shape();
+    sh.moveTo(-hw, 0);
+    sh.lineTo(hw, 0);
+    sh.lineTo(hw, 0.07);
+    sh.quadraticCurveTo(0, 0.3, -hw, 0.07);
+    sh.closePath();
+    const roofG = new THREE.ExtrudeGeometry(sh, { depth: roofLen, bevelEnabled: false, curveSegments: 10 });
+    roofG.translate(0, 0, -roofLen / 2);
+    roofG.rotateY(-Math.PI / 2);
+
+    const bt = canvasTex(2048, 96, (g) => {
+      g.fillStyle = "#f2c230";
+      g.fillRect(0, 0, 2048, 96);
+      g.strokeStyle = "#a31f1f";
+      g.lineWidth = 6;
+      g.strokeRect(5, 5, 2038, 86);
+      g.fillStyle = "#16120c";
+      g.font = "bold 62px Impact, 'Arial Black', sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("FAIRVIEW  •  DAHLIA  •  QUIAPO  •  PIER 15", 1024, 52);
+    });
+    bt.anisotropy = 4;
+    const st = canvasTex(512, 128, (g) => {
+      g.fillStyle = "#b32626";
+      g.fillRect(0, 0, 512, 128);
+      g.strokeStyle = "#f2c230";
+      g.lineWidth = 8;
+      g.strokeRect(6, 6, 500, 116);
+      g.fillStyle = "#fff4c8";
+      g.font = "bold 66px Impact, 'Arial Black', sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("CALCUBREAK", 256, 68);
+    });
+    return { fender: fenderG, hood: hoodG, panel: panelG, roof: roofG, bannerTex: bt, signTex: st };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [len]);
+  useEffect(
+    () => () => {
+      fender.dispose();
+      hood.dispose();
+      panel.dispose();
+      roof.dispose();
+      bannerTex.dispose();
+      signTex.dispose();
+    },
+    [fender, hood, panel, roof, bannerTex, signTex],
   );
-  useEffect(() => () => hood.dispose(), [hood]);
-  const pillars = Array.from({ length: 6 }, (_, i) => -(1.9 + (i * (cabinLen - 0.4)) / 5));
-  const wx = [-1.15, -(len - 1.5)];
+
+  const gold = mats.paintOf("#f2b33d");
+  const cream = mats.paintOf("#efe6cf");
+  const sz = W / 2 - 0.04; // side-panel centre
+  const winX = Array.from({ length: 6 }, (_, i) => -(1.95 + (i * (cabinLen - 0.55)) / 5));
 
   return (
     <>
+      {/* ---- front clip ---- */}
+      <mesh geometry={fender}>{mats.paint}</mesh>
       <mesh geometry={hood}>{mats.paint}</mesh>
-      {/* passenger body: hollow, open sides above the waist rail so people are visible */}
+      {/* hood louvres and a chrome horse ornament */}
+      {[-1, 1].map((s) =>
+        [0, 1, 2, 3].map((k) => (
+          <mesh key={`${s}${k}`} position={[-0.95 - k * 0.13, 1.215, s * 0.51]}>
+            <boxGeometry args={[0.05, 0.1, 0.02]} />
+            {mats.dark}
+          </mesh>
+        )),
+      )}
+      <mesh position={[-0.2, 1.36, 0]}>
+        <boxGeometry args={[0.18, 0.1, 0.05]} />
+        {mats.chrome}
+      </mesh>
+      {/* grille: dark recess, chrome slats and surround */}
+      <mesh position={[-0.06, 0.78, 0]}>
+        <boxGeometry args={[0.06, 0.4, 0.92]} />
+        {mats.dark}
+      </mesh>
+      {[0.64, 0.72, 0.8, 0.88, 0.96].map((y) => (
+        <mesh key={y} position={[-0.025, y, 0]}>
+          <boxGeometry args={[0.03, 0.03, 0.84]} />
+          {mats.chrome}
+        </mesh>
+      ))}
+      <mesh position={[-0.04, 1.0, 0]}>
+        <boxGeometry args={[0.04, 0.05, 0.98]} />
+        {mats.chrome}
+      </mesh>
       {[-1, 1].map((s) => (
         <group key={s}>
-          <mesh position={[cabinC, 1.0, s * (W / 2 - 0.04)]}>
-            <boxGeometry args={[cabinLen, 0.9, 0.08]} />
+          {/* round headlamps with chrome rims */}
+          <mesh position={[-0.05, 0.97, s * 0.68]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.17, 0.17, 0.1, 20]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[0.0, 0.97, s * 0.68]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.125, 0.125, 0.06, 20]} />
+            {mats.lamp}
+          </mesh>
+          {/* push-bar bumper posts */}
+          <mesh position={[0.04, 0.66, s * 0.5]}>
+            <boxGeometry args={[0.05, 0.3, 0.06]} />
+            {mats.chrome}
+          </mesh>
+          {/* fender trim and wheel-arch lips */}
+          <mesh position={[wx[0], 0.45, s * (W / 2 - 0.03)]}>
+            <torusGeometry args={[0.6, 0.02, 6, 24, Math.PI]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[wx[1], 0.45, s * (W / 2 + 0.01)]}>
+            <torusGeometry args={[0.58, 0.02, 6, 24, Math.PI]} />
+            {mats.chrome}
+          </mesh>
+          {/* rear mud flap */}
+          <mesh position={[wx[1] - 0.66, 0.3, s * (W / 2 - 0.2)]}>
+            <boxGeometry args={[0.03, 0.34, 0.42]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-0.02, 0.52, 0]}>
+        <boxGeometry args={[0.16, 0.2, W + 0.06]} />
+        {mats.chrome}
+      </mesh>
+      <mesh position={[0.07, 0.74, 0]}>
+        <boxGeometry args={[0.05, 0.06, W - 0.3]} />
+        {mats.chrome}
+      </mesh>
+
+      {/* ---- passenger body: waist panels, trim, route banners ---- */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh geometry={panel} position={[0, 0, s * sz]}>
             {mats.paint}
           </mesh>
-          <mesh position={[cabinC, 0.78, s * (W / 2 + 0.01)]}>
-            <boxGeometry args={[cabinLen + 0.02, 0.14, 0.04]} />
-            {mats.paintOf("#f2b33d")}
+          <mesh position={[cabinC - 0.02, 1.135, s * (W / 2 + 0.005)]}>
+            <boxGeometry args={[cabinLen - 0.1, 0.035, 0.05]} />
+            {mats.chrome}
           </mesh>
-          <mesh position={[cabinC, 1.3, s * (W / 2 + 0.01)]}>
-            <boxGeometry args={[cabinLen + 0.02, 0.05, 0.04]} />
-            {mats.paintOf("#f2b33d")}
+          {/* painted stripes along the lower panel */}
+          <mesh position={[cabinC, 0.86, s * (W / 2 + 0.006)]}>
+            <boxGeometry args={[cabinLen - 0.2, 0.07, 0.012]} />
+            {gold}
           </mesh>
-          {/* bench and backrest */}
-          <mesh position={[cabinC, 1.0, s * 0.66]}>
+          <mesh position={[cabinC, 0.77, s * (W / 2 + 0.006)]}>
+            <boxGeometry args={[cabinLen - 0.2, 0.025, 0.012]} />
+            {cream}
+          </mesh>
+          <mesh position={[cabinC - 0.05, 0.5, s * (W / 2 + 0.01)]}>
+            <boxGeometry args={[cabinLen - 0.4, 0.07, 0.04]} />
+            {mats.chrome}
+          </mesh>
+          {/* route banner under the windows */}
+          <mesh position={[bannerC, 1.27, s * (W / 2 + 0.012)]} rotation={[0, s > 0 ? 0 : Math.PI, 0]}>
+            <planeGeometry args={[bannerLen, 0.23]} />
+            <meshStandardMaterial map={bannerTex} roughness={0.6} {...mats.base} />
+          </mesh>
+          <mesh position={[bannerC, 1.4, s * (W / 2 - 0.04)]}>
+            <boxGeometry args={[bannerLen + 0.06, 0.035, 0.1]} />
+            {mats.chrome}
+          </mesh>
+          {/* window rail, rolled curtain, fascia */}
+          <mesh position={[cabinC, 1.66, s * (W / 2 - 0.06)]}>
+            <boxGeometry args={[cabinLen - 0.3, 0.03, 0.03]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[cabinC, 1.94, s * (W / 2 - 0.06)]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.055, 0.055, cabinLen - 0.4, 10]} />
+            {mats.paintOf("#d8c9a0")}
+          </mesh>
+          <mesh position={[cabinC, 2.03, s * (W / 2 - 0.05)]}>
+            <boxGeometry args={[cabinLen, 0.1, 0.1]} />
+            {mats.paint}
+          </mesh>
+          {/* window posts */}
+          {winX.map((x) => (
+            <mesh key={x} position={[x, 1.72, s * (W / 2 - 0.05)]}>
+              <boxGeometry args={[0.07, 0.66, 0.07]} />
+              {mats.paint}
+            </mesh>
+          ))}
+        </group>
+      ))}
+
+      {/* benches and backrests */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[cabinC, 0.98, s * 0.66]}>
             <boxGeometry args={[cabinLen - 0.5, 0.08, 0.44]} />
             {mats.paintOf("#7b5a3a")}
           </mesh>
-          <mesh position={[cabinC, 1.27, s * 0.89]}>
+          <mesh position={[cabinC, 1.27, s * 0.88]}>
             <boxGeometry args={[cabinLen - 0.5, 0.42, 0.05]} />
             {mats.paintOf("#6a4c30")}
           </mesh>
         </group>
       ))}
-      <mesh position={[-1.74, 1.0, 0]}>
-        <boxGeometry args={[0.08, 0.9, W]} />
-        {mats.paint}
-      </mesh>
       <mesh position={[cabinC, 0.64, 0]}>
         <boxGeometry args={[cabinLen, 0.08, W - 0.1]} />
         {mats.dark}
-      </mesh>
-      <mesh position={[cabinC, 2.05, 0]}>
-        <boxGeometry args={[cabinLen - 0.1, 0.04, W - 0.1]} />
-        {mats.paintOf("#d8d0bd")}
-      </mesh>
-      <Passengers count={passengers} cabinLen={cabinLen} mats={mats} len={len} />
-      {pillars.map((x) => (
-        <mesh key={x} position={[x, 1.75, 0]}>
-          <boxGeometry args={[0.09, 0.64, W + 0.02]} />
-          {mats.paint}
-        </mesh>
-      ))}
-      <mesh position={[cabinC, 2.12, 0]}>
-        <boxGeometry args={[cabinLen + 0.05, 0.12, W + 0.12]} />
-        {mats.paintOf("#c8452d")}
-      </mesh>
-      {/* roof rack rails */}
-      {[-0.8, 0.8].map((z) => (
-        <mesh key={z} position={[cabinC, 2.26, z]}>
-          <boxGeometry args={[cabinLen - 0.3, 0.05, 0.05]} />
-          {mats.chrome}
-        </mesh>
-      ))}
-      {/* windshield */}
-      <mesh position={[-1.74, 1.78, 0]}>
-        <boxGeometry args={[0.07, 0.66, W - 0.2]} />
-        {mats.glass}
-      </mesh>
-      {/* front: grille, chrome bumper, lamps */}
-      <mesh position={[-0.05, 0.82, 0]}>
-        <boxGeometry args={[0.07, 0.34, 0.95]} />
-        {mats.dark}
-      </mesh>
-      <mesh position={[-0.08, 0.82, 0]}>
-        <boxGeometry args={[0.03, 0.06, 1.0]} />
-        {mats.chrome}
-      </mesh>
-      <mesh position={[-0.06, 0.5, 0]}>
-        <boxGeometry args={[0.22, 0.2, W + 0.05]} />
-        {mats.chrome}
-      </mesh>
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <mesh position={[-0.06, 0.95, s * 0.75]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.13, 0.13, 0.08, 16]} />
-            {mats.lamp}
-          </mesh>
-          <mesh position={[-len - 0.02, 0.95, s * (W / 2 - 0.15)]}>
-            <boxGeometry args={[0.06, 0.2, 0.18]} />
-            {mats.red}
-          </mesh>
-        </group>
-      ))}
-      {/* rear step and bumper */}
-      <mesh position={[-len - 0.1, 0.42, 0]}>
-        <boxGeometry args={[0.32, 0.1, W - 0.2]} />
-        {mats.chrome}
       </mesh>
       <mesh position={[-len / 2, 0.38, 0]}>
         <boxGeometry args={[len - 0.5, 0.14, W - 0.5]} />
         {mats.dark}
       </mesh>
-      <Mirrors x={-1.75} y={1.55} half={W / 2 + 0.02} mats={mats} />
+      <Passengers count={passengers} cabinLen={cabinLen} mats={mats} len={len} />
+
+      {/* ---- cab: windshield, A-pillars, name board ---- */}
+      <mesh position={[-1.74, 1.7, 0]} rotation={[0, 0, 0.1]}>
+        <boxGeometry args={[0.035, 0.62, W - 0.48]} />
+        {mats.glass}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[-1.74, 1.7, s * (W / 2 - 0.2)]} rotation={[0, 0, 0.1]}>
+          <boxGeometry args={[0.09, 0.7, 0.09]} />
+          {mats.paint}
+        </mesh>
+      ))}
+      <mesh position={[-1.74, 1.31, 0]}>
+        <boxGeometry args={[0.1, 0.08, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-1.74, 2.04, 0]}>
+        <boxGeometry args={[0.16, 0.1, W]} />
+        {mats.paint}
+      </mesh>
+      {/* sloping name board above the windshield */}
+      <group position={[-1.6, 2.33, 0]} rotation={[0, 0, 0.28]}>
+        <mesh>
+          <boxGeometry args={[0.1, 0.42, W - 0.3]} />
+          {mats.paint}
+        </mesh>
+        <mesh position={[0.056, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[W - 0.4, 0.34]} />
+          <meshStandardMaterial map={signTex} roughness={0.55} {...mats.base} />
+        </mesh>
+      </group>
+
+      {/* ---- roof ---- */}
+      <mesh geometry={roof} position={[roofC, 2.07, 0]}>
+        {mats.paintOf("#e9e3d2")}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[roofC, 2.09, s * (W / 2 + 0.07)]}>
+          <boxGeometry args={[roofLen, 0.035, 0.03]} />
+          {mats.chrome}
+        </mesh>
+      ))}
+      {[-0.55, 0, 0.55].map((z) => (
+        <mesh key={z} position={[roofC, 2.36, z]}>
+          <boxGeometry args={[roofLen - 0.4, 0.025, 0.025]} />
+          {mats.chrome}
+        </mesh>
+      ))}
+
+      {/* ---- rear: tailgate panel, lamps, grab rails, step ---- */}
+      <mesh position={[-len + 0.04, 0.78, 0]}>
+        <boxGeometry args={[0.08, 0.62, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-len - 0.01, 0.95, s * (W / 2 - 0.15)]}>
+            <boxGeometry args={[0.06, 0.2, 0.18]} />
+            {mats.red}
+          </mesh>
+          <mesh position={[-len + 0.1, 1.5, s * 0.85]}>
+            <boxGeometry args={[0.04, 0.8, 0.04]} />
+            {mats.chrome}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-len + 0.1, 1.9, 0]}>
+        <boxGeometry args={[0.04, 0.04, 1.74]} />
+        {mats.chrome}
+      </mesh>
+      <mesh position={[-len - 0.03, 0.72, 0]}>
+        <boxGeometry args={[0.02, 0.15, 0.42]} />
+        {mats.white}
+      </mesh>
+      <mesh position={[-len - 0.1, 0.42, 0]}>
+        <boxGeometry args={[0.32, 0.1, W - 0.2]} />
+        {mats.chrome}
+      </mesh>
+
+      <Mirrors x={-1.75} y={1.6} half={W / 2 + 0.02} mats={mats} />
       {wx.map((x) => (
         <WheelWell key={`w${x}`} x={x} r={0.45} width={W - 0.06} mats={mats} />
       ))}
@@ -1261,6 +1487,7 @@ function Jeepney({ len, mats, passengers }: { len: number; mats: Mats; passenger
     </>
   );
 }
+
 function Motorcycle({ len, color, mats }: { len: number; color: string; mats: Mats }) {
   const fx = -0.42; // front axle
   const rx = -(len - 0.42); // rear axle
@@ -1350,6 +1577,262 @@ function Motorcycle({ len, color, mats }: { len: number; color: string; mats: Ma
         {mats.paintOf("#f2b33d")}
       </mesh>
       <mesh position={[-0.76, 1.93, 0]}>
+        <boxGeometry args={[0.1, 0.1, 0.3]} />
+        {mats.glass}
+      </mesh>
+    </>
+  );
+}
+
+// Harley-Davidson Sportster Iron 1200 style cruiser, built from a photograph: long low stance,
+// raked fork, teardrop tank with blue stripes, exposed V-twin with a round air cleaner, black
+// shotgun exhausts, solo seat, bikini fairing and black spoked wheels.
+
+function sector(r0: number, r1: number, a0: number, a1: number, depth: number) {
+  const sh = new THREE.Shape();
+  sh.absarc(0, 0, r1, a0, a1, false);
+  sh.absarc(0, 0, r0, a1, a0, true);
+  sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+function Cruiser({ len, color, mats }: { len: number; color: string; mats: Mats }) {
+  const fr = 0.34;
+  const rr = 0.32;
+  const fx = -0.5;
+  const rx = -2.02;
+  const { frontFender, rearFender, stripes } = useMemo(() => {
+    const st = canvasTex(256, 64, (g) => {
+      g.clearRect(0, 0, 256, 64);
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = i % 2 ? "#59a8ff" : "#2b6fe0";
+        g.beginPath();
+        g.moveTo(0, 8 + i * 7);
+        g.lineTo(256, 2 + i * 6);
+        g.lineTo(256, 5 + i * 6);
+        g.lineTo(0, 12 + i * 7);
+        g.fill();
+      }
+    });
+    return {
+      frontFender: sector(fr + 0.035, fr + 0.06, 0.35, 2.55, 0.15),
+      rearFender: sector(rr + 0.04, rr + 0.065, 0.1, 1.95, 0.22),
+      stripes: st,
+    };
+  }, []);
+  useEffect(
+    () => () => {
+      frontFender.dispose();
+      rearFender.dispose();
+      stripes.dispose();
+    },
+    [frontFender, rearFender, stripes],
+  );
+  const black = mats.paintOf(color);
+  const wheelMats: Mats = { ...mats, rim: mats.paintOf("#3a3e44"), chrome: mats.paintOf("#3a3e44") };
+  const jacket = mats.paintOf("#2a2d33");
+  const jeans = mats.paintOf("#1c2733");
+  const amber = <meshBasicMaterial color="#ff9a1f" {...mats.base} />;
+  const forkTop: Pt = [fx - 0.34, 1.02];
+
+  return (
+    <>
+      <Wheel x={fx} z={0} r={fr} w={0.12} mats={wheelMats} alloy />
+      <Wheel x={rx} z={0} r={rr} w={0.18} mats={wheelMats} alloy />
+      {/* brake discs */}
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[fx, fr, s * 0.075]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.22, 0.22, 0.008, 20]} />
+          {mats.chrome}
+        </mesh>
+      ))}
+      <mesh position={[fx, fr, 0]} geometry={frontFender}>
+        {black}
+      </mesh>
+      <mesh position={[rx, rr, 0]} geometry={rearFender}>
+        {black}
+      </mesh>
+
+      {/* raked fork with rubber gaiters, triple clamp, risers and bar */}
+      {[-0.1, 0.1].map((z) => (
+        <group key={z}>
+          <Strip a={[fx, fr]} b={[fx - 0.17, 0.68]} z={z} t={0.05} d={0.05}>
+            {mats.dark}
+          </Strip>
+          <Strip a={[fx - 0.17, 0.68]} b={forkTop} z={z} t={0.04} d={0.04}>
+            {mats.chrome}
+          </Strip>
+          <Strip a={[fx - 0.08, 0.5]} b={[fx - 0.15, 0.66]} z={z} t={0.07} d={0.07}>
+            {mats.dark}
+          </Strip>
+        </group>
+      ))}
+      <mesh position={[forkTop[0], forkTop[1], 0]}>
+        <boxGeometry args={[0.07, 0.05, 0.3]} />
+        {mats.dark}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[forkTop[0] - 0.04, 1.08, s * 0.14]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.14, 8]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[forkTop[0] - 0.12, 1.13, s * 0.34]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.03, 0.03, 0.14, 10]} />
+            {mats.dark}
+          </mesh>
+          {/* mirror on a stalk, amber indicator */}
+          <Strip a={[forkTop[0] - 0.1, 1.16]} b={[forkTop[0] - 0.2, 1.4]} z={s * 0.4} t={0.012} d={0.012}>
+            {mats.dark}
+          </Strip>
+          <mesh position={[forkTop[0] - 0.2, 1.42, s * 0.4]}>
+            <boxGeometry args={[0.03, 0.09, 0.12]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[forkTop[0] + 0.0, 1.0, s * 0.2]}>
+            <sphereGeometry args={[0.03, 8, 8]} />
+            {amber}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[forkTop[0] - 0.12, 1.13, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.018, 0.018, 0.74, 8]} />
+        {mats.dark}
+      </mesh>
+      {/* headlight with a bikini fairing */}
+      <mesh position={[fx + 0.02, 0.98, 0]} scale={[0.8, 1, 1]}>
+        <sphereGeometry args={[0.13, 14, 12]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[fx - 0.06, 0.98, 0]} scale={[0.55, 1, 1]}>
+        <sphereGeometry args={[0.16, 14, 12]} />
+        {mats.lamp}
+      </mesh>
+      <mesh position={[fx - 0.12, 1.1, 0]} rotation={[0, 0, -0.5]} scale={[0.45, 1, 1.2]}>
+        <sphereGeometry args={[0.17, 14, 12]} />
+        {black}
+      </mesh>
+      {/* instrument pod */}
+      <mesh position={[forkTop[0] - 0.05, 1.13, 0]}>
+        <cylinderGeometry args={[0.04, 0.04, 0.05, 12]} />
+        {mats.dark}
+      </mesh>
+
+      {/* teardrop tank with the blue stripes */}
+      <mesh position={[-1.02, 1.0, 0]} scale={[0.34, 0.17, 0.18]}>
+        <sphereGeometry args={[1, 20, 14]} />
+        {black}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[-1.0, 1.0, s * 0.182]} rotation={[0, s > 0 ? 0 : Math.PI, 0]}>
+          <planeGeometry args={[0.46, 0.115]} />
+          <meshBasicMaterial map={stripes} transparent opacity={mats.base.opacity} depthWrite={false} />
+        </mesh>
+      ))}
+
+      {/* V-twin: crankcase, two finned cylinders, pushrod tubes, round air cleaner */}
+      <mesh position={[-1.05, 0.46, 0]}>
+        <boxGeometry args={[0.44, 0.3, 0.34]} />
+        {mats.dark}
+      </mesh>
+      {[[-0.93, 0.34], [-1.18, -0.34]].map(([x, tilt]) => (
+        <group key={x} position={[x, 0.66, 0]} rotation={[0, 0, tilt]}>
+          <mesh>
+            <boxGeometry args={[0.15, 0.34, 0.3]} />
+            {mats.dark}
+          </mesh>
+          {[-1, 1].map((s) => (
+            <mesh key={s} position={[0.05, 0.02, s * 0.1]}>
+              <cylinderGeometry args={[0.012, 0.012, 0.36, 6]} />
+              {mats.chrome}
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[-1.05, 0.82, 0.2]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.1, 0.1, 0.07, 20]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-1.05, 0.82, 0.238]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.095, 0.01, 6, 20]} />
+        {mats.chrome}
+      </mesh>
+
+      {/* black shotgun exhausts: header, pipe and long muffler */}
+      {[0.15, 0.2].map((z, i) => (
+        <group key={z}>
+          <mesh position={[-0.88 - i * 0.2, 0.46, z]}>
+            <cylinderGeometry args={[0.035, 0.035, 0.3, 8]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-1.5 - i * 0.2, 0.3 + i * 0.03, z]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[i ? 0.065 : 0.045, i ? 0.065 : 0.045, 1.2 - i * 0.2, 12]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+
+      {/* frame, rear coil-over shocks, battery cover, solo seat, tail */}
+      <mesh position={[-1.5, 0.55, 0]}>
+        <boxGeometry args={[0.7, 0.12, 0.2]} />
+        {mats.dark}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <Strip a={[rx + 0.04, 0.32]} b={[rx + 0.2, 0.66]} z={s * 0.2} t={0.06} d={0.06}>
+            {mats.dark}
+          </Strip>
+          <Strip a={[rx + 0.06, 0.36]} b={[rx + 0.17, 0.6]} z={s * 0.2} t={0.075} d={0.075}>
+            {mats.chrome}
+          </Strip>
+          <mesh position={[-1.55, 0.6, s * 0.15]}>
+            <boxGeometry args={[0.32, 0.2, 0.05]} />
+            {black}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-1.45, 0.8, 0]}>
+        <boxGeometry args={[0.52, 0.08, 0.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-1.27, 0.86, 0]}>
+        <boxGeometry args={[0.12, 0.08, 0.26]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len + 0.1, 0.66, 0]}>
+        <boxGeometry args={[0.05, 0.05, 0.12]} />
+        {mats.red}
+      </mesh>
+
+      {/* rider: upright, arms up to the bar, legs forward to the pegs */}
+      <mesh position={[-1.43, 1.3, 0]} rotation={[0, 0, 0.12]}>
+        <boxGeometry args={[0.28, 0.58, 0.38]} />
+        {jacket}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <Strip a={[-1.4, 1.5]} b={[forkTop[0] - 0.14, 1.15]} z={s * 0.3} t={0.1} d={0.1}>
+            {jacket}
+          </Strip>
+          <Strip a={[-1.45, 0.88]} b={[-1.0, 0.78]} z={s * 0.2} t={0.16} d={0.16}>
+            {jeans}
+          </Strip>
+          <Strip a={[-1.0, 0.78]} b={[-0.95, 0.34]} z={s * 0.2} t={0.14} d={0.14}>
+            {jeans}
+          </Strip>
+          <mesh position={[-0.9, 0.3, s * 0.2]}>
+            <boxGeometry args={[0.26, 0.1, 0.12]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-1.4, 1.78, 0]}>
+        <sphereGeometry args={[0.2, 16, 14]} />
+        {mats.paintOf("#1a1b1d")}
+      </mesh>
+      <mesh position={[-1.28, 1.77, 0]}>
         <boxGeometry args={[0.1, 0.1, 0.3]} />
         {mats.glass}
       </mesh>
@@ -1466,7 +1949,8 @@ export function Vehicle({
       {shape === "pickup" && type === "hilux" && <Hilux len={len} mats={mats} />}
       {shape === "pickup" && type !== "hilux" && <Pickup len={len} mats={mats} />}
       {shape === "jeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
-      {shape === "motorcycle" && <Motorcycle len={len} color={color} mats={mats} />}
+      {shape === "motorcycle" && type === "cruiser" && <Cruiser len={len} color={color} mats={mats} />}
+      {shape === "motorcycle" && type !== "cruiser" && <Motorcycle len={len} color={color} mats={mats} />}
     </group>
     </RigContext.Provider>
   );

@@ -289,11 +289,15 @@ function World(props: SceneProps) {
       const dist = Math.max(width / (2 * 0.52 * Math.max(aspect, 0.4)), 12);
       want = new THREE.Vector3(cx, 2 + dist * 0.22, dist);
       target = new THREE.Vector3(cx, 0.5, 0);
+      want = new THREE.Vector3(pm - 1.15, 0.95, 5.2); // TMPSHOT
+      target = new THREE.Vector3(pm - 1.15, 0.85, MAIN_Z); // TMPSHOT
     } else if (pov === "front") {
       // Head-on, just in front of the barrier, looking back at the oncoming vehicle.
       const cx = Math.max(Math.min(pm + 13, obstacleM - 0.5), pm + 3);
       want = new THREE.Vector3(cx, 2.6, 0);
       target = new THREE.Vector3(pm - 2, 1.0, 0);
+      want = new THREE.Vector3(pm + 3.6, 1.2, MAIN_Z + 2.6); // TMPSHOT
+      target = new THREE.Vector3(pm - 1.0, 0.8, MAIN_Z); // TMPSHOT
     } else if (pov === "top") {
       // Straight down; road runs left to right on screen.
       const span = Math.max(gap, 6) + carLen + 10;

@@ -13,7 +13,8 @@ export type VehicleId =
   | "hilux"
   | "tundra"
   | "underbone"
-  | "sportbike";
+  | "sportbike"
+  | "cruiser";
 export type VehicleCategory = "car" | "pickup" | "jeepney" | "motorcycle";
 export type VehicleShape = "jeepney" | "sedan" | "pickup" | "motorcycle";
 
@@ -50,6 +51,7 @@ export const VEHICLES: Record<
   tundra: { label: "Toyota Tundra", category: "pickup", shape: "pickup", lengthM: 5.9, massKg: 2600, maxPayloadKg: 800, color: "#1f3a2e" },
   underbone: { label: "Underbone 110cc", category: "motorcycle", shape: "motorcycle", lengthM: 1.9, massKg: 100, maxPayloadKg: 150, color: "#2a5db0" },
   sportbike: { label: "Sport bike 600cc", category: "motorcycle", shape: "motorcycle", lengthM: 2.1, massKg: 190, maxPayloadKg: 150, color: "#d12a2a" },
+  cruiser: { label: "Harley-Davidson Sportster Iron 1200", category: "motorcycle", shape: "motorcycle", lengthM: 2.3, massKg: 256, maxPayloadKg: 190, color: "#14161a" },
 };
 
 export const VEHICLE_CATEGORIES: { id: VehicleCategory; label: string }[] = [
