@@ -60,6 +60,7 @@ function Wheel({
   w,
   mats,
   alloy = false,
+  truck = false,
 }: {
   x: number;
   z: number;
@@ -67,6 +68,7 @@ function Wheel({
   w: number;
   mats: Mats;
   alloy?: boolean;
+  truck?: boolean;
 }) {
   const rig = useContext(RigContext);
   const spin = useRef<THREE.Group>(null);
@@ -83,9 +85,27 @@ function Wheel({
         </mesh>
         <mesh>
           <cylinderGeometry args={[r * 0.64, r * 0.64, w + 0.02, 24]} />
-          {alloy ? mats.dark : mats.rim}
+          {alloy || truck ? mats.dark : mats.rim}
         </mesh>
-        {alloy ? (
+        {truck ? (
+          <>
+            {/* five broad machined spokes on a black wheel */}
+            {[0, 1, 2, 3, 4].map((i) => (
+              <mesh key={i} position={[0, 0, 0]} rotation={[0, (i * Math.PI * 2) / 5, 0]}>
+                <group position={[r * 0.36, 0, 0]}>
+                  <mesh>
+                    <boxGeometry args={[r * 0.66, w + 0.04, r * 0.36]} />
+                    {mats.rim}
+                  </mesh>
+                </group>
+              </mesh>
+            ))}
+            <mesh>
+              <cylinderGeometry args={[r * 0.15, r * 0.15, w + 0.06, 14]} />
+              {mats.chrome}
+            </mesh>
+          </>
+        ) : alloy ? (
           <>
             {/* machined split-spoke alloy: ten spokes in pairs, a bright lip and a centre cap */}
             {[0, 1, 2, 3, 4].flatMap((i) =>
@@ -675,6 +695,248 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
   );
 }
 
+// Toyota Hilux double cab, built from photographs: tall square fascia with a black lettered bar,
+// hex-patterned upper panel, black bumper with a silver skid plate, black running boards.
+
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  draw(c.getContext("2d")!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function Hilux({ len, mats }: { len: number; mats: Mats }) {
+  const W = 1.9;
+  const cabEnd = 3.5;
+  const bedLen = len - cabEnd;
+  const R = 0.38;
+  const { lower, cabin, hexTex, barTex, plateTex, gateTex } = useMemo(() => {
+    const lowerG = extrude(
+      [[0, 0.42], [0, 1.12], [-0.06, 1.2], [-0.35, 1.25], [-1.3, 1.32], [-cabEnd, 1.32], [-cabEnd, 0.42]],
+      W - 0.1,
+      0.05,
+    );
+    const cabinG = extrude([[-1.3, 1.31], [-1.9, 1.78], [-cabEnd + 0.02, 1.8], [-cabEnd + 0.02, 1.31]], W - 0.3, 0.03);
+    const hex = canvasTex(256, 64, (g) => {
+      g.fillStyle = "#c9cfd4";
+      g.fillRect(0, 0, 256, 64);
+      g.strokeStyle = "#8f989f";
+      g.lineWidth = 2;
+      for (let row = 0; row < 4; row++) {
+        for (let col = -1; col < 9; col++) {
+          const cx = col * 32 + (row % 2) * 16;
+          const cy = row * 18 + 8;
+          g.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k + Math.PI / 6;
+            g.lineTo(cx + 16 * Math.cos(a), cy + 10 * Math.sin(a));
+          }
+          g.closePath();
+          g.stroke();
+        }
+      }
+    });
+    const bar = canvasTex(256, 32, (g) => {
+      g.fillStyle = "#0d0e10";
+      g.fillRect(0, 0, 256, 32);
+      g.fillStyle = "#e3e6e9";
+      g.font = "bold 20px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("T O Y O T A", 128, 17);
+    });
+    const plate = canvasTex(256, 64, (g) => {
+      g.fillStyle = "#0d0d0f";
+      g.fillRect(0, 0, 256, 64);
+      g.fillStyle = "#f1f1f1";
+      g.font = "bold 34px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("HILUX", 128, 34);
+    });
+    const gate = canvasTex(256, 64, (g) => {
+      g.fillStyle = "rgba(255,255,255,0.28)";
+      g.font = "bold 54px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("TOYOTA", 128, 34);
+    });
+    return { lower: lowerG, cabin: cabinG, hexTex: hex, barTex: bar, plateTex: plate, gateTex: gate };
+  }, []);
+  useEffect(
+    () => () => {
+      lower.dispose();
+      cabin.dispose();
+      hexTex.dispose();
+      barTex.dispose();
+      plateTex.dispose();
+      gateTex.dispose();
+    },
+    [lower, cabin, hexTex, barTex, plateTex, gateTex],
+  );
+  const wx = [-0.86, -4.06];
+  const bedC = -(cabEnd + bedLen / 2);
+  const bz = W / 2 - 0.16;
+  const sideZ = W / 2 + 0.003;
+  const FX = 0.056; // front face of the fascia
+
+  return (
+    <>
+      <mesh geometry={lower}>{mats.paint}</mesh>
+      <mesh geometry={cabin}>{mats.glass}</mesh>
+      <mesh position={[-2.75, 1.82, 0]}>
+        <boxGeometry args={[1.7, 0.07, W - 0.32]} />
+        {mats.paint}
+      </mesh>
+
+      {/* pillars, door shut lines, black handles, running boards */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-2.48, 1.56, s * bz]}>
+            <boxGeometry args={[0.12, 0.5, 0.06]} />
+            {mats.dark}
+          </mesh>
+          <Strip a={[-1.3, 1.32]} b={[-1.9, 1.79]} z={s * (bz + 0.01)} t={0.06} d={0.06}>
+            {mats.dark}
+          </Strip>
+          {[-1.36, -2.48, -3.43].map((x) => (
+            <mesh key={x} position={[x, 0.82, s * sideZ]}>
+              <boxGeometry args={[0.012, 0.86, 0.01]} />
+              {mats.dark}
+            </mesh>
+          ))}
+          {[-2.28, -3.23].map((x) => (
+            <mesh key={x} position={[x, 1.17, s * (sideZ + 0.012)]}>
+              <boxGeometry args={[0.17, 0.04, 0.04]} />
+              {mats.dark}
+            </mesh>
+          ))}
+          <mesh position={[-2.47, 0.43, s * (W / 2 - 0.1)]}>
+            <boxGeometry args={[2.2, 0.08, 0.2]} />
+            {mats.dark}
+          </mesh>
+          {/* black mirror */}
+          <mesh position={[-1.5, 1.4, s * (W / 2 + 0.1)]}>
+            <boxGeometry args={[0.12, 0.16, 0.18]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+
+      {/* chassis, bed floor, bed sides, bulkhead, tailgate */}
+      <mesh position={[-len / 2, 0.5, 0]}>
+        <boxGeometry args={[len - 0.5, 0.2, W - 0.5]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[bedC, 0.86, 0]}>
+        <boxGeometry args={[bedLen, 0.1, W - 0.1]} />
+        {mats.dark}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[bedC, 1.09, s * (W / 2 - 0.07)]}>
+          <boxGeometry args={[bedLen, 0.48, 0.1]} />
+          {mats.paint}
+        </mesh>
+      ))}
+      <mesh position={[-cabEnd - 0.06, 1.09, 0]}>
+        <boxGeometry args={[0.1, 0.48, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-len + 0.05, 1.09, 0]}>
+        <boxGeometry args={[0.1, 0.48, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-len - 0.004, 1.06, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[1.0, 0.25]} />
+        <meshBasicMaterial map={gateTex} transparent opacity={mats.base.opacity} depthWrite={false} />
+      </mesh>
+      {/* tall vertical tail lamps and a black step bumper */}
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[-len - 0.01, 1.12, s * (W / 2 - 0.11)]}>
+          <boxGeometry args={[0.06, 0.36, 0.1]} />
+          {mats.red}
+        </mesh>
+      ))}
+      <mesh position={[-len + 0.04, 0.62, 0]}>
+        <boxGeometry args={[0.3, 0.3, W + 0.02]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len - 0.076, 0.7, 0]}>
+        <boxGeometry args={[0.02, 0.15, 0.42]} />
+        {mats.white}
+      </mesh>
+
+      {/* front: black bar with lettering, hex panel, intake, skid plate */}
+      <mesh position={[-0.02, 1.15, 0]}>
+        <boxGeometry args={[0.06, 0.08, 1.18]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[0.012, 1.15, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[1.0, 0.075]} />
+        <meshBasicMaterial map={barTex} transparent={mats.base.transparent} opacity={mats.base.opacity} />
+      </mesh>
+      <mesh position={[FX, 0.96, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[1.32, 0.26]} />
+        <meshBasicMaterial map={hexTex} transparent={mats.base.transparent} opacity={mats.base.opacity} />
+      </mesh>
+      <mesh position={[FX, 0.805, 0]}>
+        <boxGeometry args={[0.012, 0.04, 1.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[FX, 0.64, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[1.36, 0.27]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[FX + 0.01, 0.46, 0]}>
+        <boxGeometry args={[0.03, 0.14, 1.1]} />
+        {mats.paintOf("#a3a9ae")}
+      </mesh>
+      <mesh position={[FX + 0.012, 0.6, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.46, 0.115]} />
+        <meshBasicMaterial map={plateTex} transparent={mats.base.transparent} opacity={mats.base.opacity} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <group position={[-0.05, 1.15, s * 0.64]} rotation={[0, s * -0.25, 0]}>
+            <mesh>
+              <boxGeometry args={[0.08, 0.09, 0.5]} />
+              {mats.dark}
+            </mesh>
+            <mesh position={[0.04, 0.012, 0]}>
+              <boxGeometry args={[0.02, 0.035, 0.46]} />
+              {mats.lamp}
+            </mesh>
+          </group>
+          {/* black angular air curtain and fog lamp */}
+          <mesh position={[FX + 0.002, 0.98, s * 0.8]} rotation={[0, Math.PI / 2, s * Math.PI * 0.5]}>
+            <circleGeometry args={[0.12, 3]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[FX + 0.004, 0.55, s * 0.74]} rotation={[0, Math.PI / 2, 0]}>
+            <circleGeometry args={[0.05, 14]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+
+      {wx.map((x) => (
+        <mesh key={`w${x}`} position={[x, R, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.5, 0.5, W + 0.02, 24]} />
+          {mats.dark}
+        </mesh>
+      ))}
+      {wx.map((x) =>
+        [-1, 1].map((s) => (
+          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.14)} r={R} w={0.27} mats={mats} truck />
+        )),
+      )}
+    </>
+  );
+}
+
 function Pickup({ len, mats }: { len: number; mats: Mats }) {
   const W = 1.9;
   const cabEnd = 3.4;
@@ -1201,7 +1463,8 @@ export function Vehicle({
       {shape === "sedan" && type !== "corolla" && type !== "vios" && type !== "camry" && (
         <Sedan len={len} id={type} mats={mats} />
       )}
-      {shape === "pickup" && <Pickup len={len} mats={mats} />}
+      {shape === "pickup" && type === "hilux" && <Hilux len={len} mats={mats} />}
+      {shape === "pickup" && type !== "hilux" && <Pickup len={len} mats={mats} />}
       {shape === "jeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
       {shape === "motorcycle" && <Motorcycle len={len} color={color} mats={mats} />}
     </group>

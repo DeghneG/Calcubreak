@@ -13,7 +13,7 @@ type Props = {
   shape: VehicleShape;
   color: string;
   /** Toyota sedans get a grey headliner and their own dash. */
-  model?: "corolla" | "vios" | "camry";
+  model?: "corolla" | "vios" | "camry" | "hilux";
   phase: Phase;
   crash: boolean;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -244,10 +244,11 @@ function CarDash({ color, pickup, braking, reacting }: { color: string; pickup: 
 // Modelled on the real cabin: charcoal soft-touch dash with a silver trim line, a 7-inch
 // digital cluster, a floating 9-inch screen, slim vents and a flat-bottom leather wheel.
 
-function CorollaDash({ color, braking, reacting, model }: { color: string; braking: boolean; reacting: boolean; model: "corolla" | "vios" | "camry" }) {
+function CorollaDash({ color, braking, reacting, model }: { color: string; braking: boolean; reacting: boolean; model: "corolla" | "vios" | "camry" | "hilux" }) {
   const vios = model === "vios";
   const camry = model === "camry";
-  const hoodTop = 128;
+  const hilux = model === "hilux";
+  const hoodTop = hilux ? 104 : 128;
   const hood = `M 90 190 C 280 ${hoodTop + 14} 450 ${hoodTop} 600 ${hoodTop} C 750 ${hoodTop} 920 ${hoodTop + 14} 1110 190 Z`;
   const topCurve = "M 0 196 C 160 176 330 180 410 182 L 790 182 C 870 180 1040 176 1200 196";
   return (
@@ -459,6 +460,29 @@ function CorollaDash({ color, braking, reacting, model }: { color: string; braki
       ))}
       <circle cx="778" cy="300" r="14" fill="#0b0c0e" stroke="#9aa2a9" strokeWidth="1.8" />
         </>
+      ) : hilux ? (
+        <>
+      {/* Hilux: floating landscape screen, wide vent slab, climate strip */}
+      <rect x="800" y="180" width="206" height="92" rx="9" fill="#06070a" stroke="#2c3036" strokeWidth="2.4" />
+      <rect x="807" y="187" width="192" height="78" rx="5" fill="#1a1f6e" />
+      <rect x="807" y="187" width="192" height="78" rx="5" fill="url(#cScreen)" opacity="0.5" />
+      <ellipse cx="880" cy="250" rx="70" ry="9" fill="#b44bd0" opacity="0.45" />
+      <rect x="936" y="196" width="58" height="56" rx="3" fill="#dfe3ee" opacity="0.14" />
+      <text x="812" y="196" fontSize="6" fill="#cfe0ff" style={{ fontFamily: "var(--font-digits)" }}>12:28</text>
+      <rect x="806" y="268" width="196" height="8" rx="2" fill="#0a0b0d" />
+      <rect x="792" y="282" width="224" height="30" rx="8" fill="#0a0b0d" stroke="#3a3f45" strokeWidth="1.6" />
+      {Array.from({ length: 26 }, (_, k) => (
+        <line key={k} x1={802 + k * 8.4} x2={802 + k * 8.4} y1="287" y2="307" stroke="#262a30" strokeWidth="2" />
+      ))}
+      <rect x="896" y="285" width="24" height="24" rx="3" fill="#15171a" stroke="#3a3f45" />
+      <path d="M 901 304 L 915 304 L 908 291 Z" fill="none" stroke="#ff4b3a" strokeWidth="2" strokeLinejoin="round" />
+      <rect x="792" y="318" width="224" height="22" rx="6" fill="#06070a" stroke="#3a3f45" strokeWidth="1.4" />
+      <text x="834" y="334" fontSize="12" fill="#6fd0ff" style={{ fontFamily: "var(--font-digits)" }}>18.0</text>
+      <text x="954" y="334" fontSize="12" fill="#6fd0ff" style={{ fontFamily: "var(--font-digits)" }}>18.0</text>
+      {[880, 902, 924].map((x) => (
+        <circle key={x} cx={x} cy={329} r="2" fill="#f0e040" />
+      ))}
+        </>
       ) : (
         <>
       {/* floating 9-inch screen */}
@@ -515,10 +539,19 @@ function CorollaDash({ color, braking, reacting, model }: { color: string; braki
       {[[760, 392], [714, 392]].map(([x, y]) => (
         <circle key={x} cx={x} cy={y} r="6" fill="#1c1f23" stroke="#7b838a" strokeWidth="1.2" />
       ))}
-      <path d="M 520 400 Q 548 366 600 364 Q 652 366 680 400 Z" fill="#141518" stroke="url(#cSilver)" strokeWidth="2" />
-      <ellipse cx="600" cy="389" rx="24" ry="14" fill="none" stroke="#d6dce1" strokeWidth="2.4" />
-      <ellipse cx="600" cy="389" rx="10" ry="14" fill="none" stroke="#d6dce1" strokeWidth="2" />
-      <ellipse cx="600" cy="387" rx="14" ry="6" fill="none" stroke="#d6dce1" strokeWidth="2" />
+      {hilux ? (
+        <>
+          <rect x="530" y="372" width="140" height="40" rx="14" fill="#15171a" stroke="#2f343a" strokeWidth="2" />
+          <text x="600" y="391" fontSize="11" fill="#c7ccd1" textAnchor="middle" letterSpacing="2" style={{ fontFamily: "var(--font-digits)" }}>TOYOTA</text>
+        </>
+      ) : (
+        <>
+          <path d="M 520 400 Q 548 366 600 364 Q 652 366 680 400 Z" fill="#141518" stroke="url(#cSilver)" strokeWidth="2" />
+          <ellipse cx="600" cy="389" rx="24" ry="14" fill="none" stroke="#d6dce1" strokeWidth="2.4" />
+          <ellipse cx="600" cy="389" rx="10" ry="14" fill="none" stroke="#d6dce1" strokeWidth="2" />
+          <ellipse cx="600" cy="387" rx="14" ry="6" fill="none" stroke="#d6dce1" strokeWidth="2" />
+        </>
+      )}
     </svg>
   );
 }
@@ -714,7 +747,7 @@ function Cabin({ shape, phase, crash, light }: { shape: VehicleShape; phase: Pha
 }
 
 export default function DriverInterior({ shape, color, model, phase, crash, speedoRef, gapHudRef }: Props) {
-  const corolla = model === "corolla" || model === "camry";
+  const corolla = model === "corolla" || model === "camry" || model === "hilux";
   const bike = shape === "motorcycle";
   const jeep = shape === "jeepney";
   const braking = phase === "braking" || (phase === "done" && crash);
@@ -729,7 +762,7 @@ export default function DriverInterior({ shape, color, model, phase, crash, spee
 
   return (
     <div className="absolute inset-0" style={{ containerType: "size" }} aria-hidden>
-      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={model === "corolla" || model === "vios"} />}
+      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={model === "corolla" || model === "vios" || model === "hilux"} />}
 
       {/* fills the dash colour out to the edges when the view is wider than the stage */}
       {!bike && (

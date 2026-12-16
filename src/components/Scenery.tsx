@@ -65,6 +65,25 @@ function treeSpot(i: number, seed: number, sign: -1 | 1, zMin: number, zMax: num
   };
 }
 
+// Hand-painted leaf texture shared by the broad-leaf canopies and the shrubs. Instance colours
+// multiply it, so they stay pale (see leafTint) and only shade/tint the painted leaves.
+function LeafMaterial() {
+  const map = useMemo(() => {
+    const t = new THREE.TextureLoader().load("/leaves.png");
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 1.5);
+    t.anisotropy = 4;
+    return t;
+  }, []);
+  useEffect(() => () => map.dispose(), [map]);
+  return <meshStandardMaterial map={map} color="#ffffff" roughness={0.9} flatShading />;
+}
+
+// hue offset from pure green (-0.5..0.5), brightness 0 (shaded) .. 1 (sunlit) -> pale tint
+const leafTint = (c: THREE.Color, hue: number, bright: number) =>
+  c.setHSL(0.3 + hue * 0.12, 0.3, 0.5 + bright * 0.4);
+
 const flat = (c: string) => <meshStandardMaterial color={c} roughness={0.95} flatShading />;
 
 // Conifers: a straight trunk carrying seven drooping tiers of boughs. Each tier is a cone whose
@@ -132,12 +151,6 @@ function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number;
 const CLUMPS = 11;
 const LIMB_DIRS = [0, 2.1, 4.2];
 
-function species(t: number, up: boolean) {
-  // [hue, sat, light on top]
-  const sp = t < 0.25 ? [0.24, 0.8, 0.4] : t < 0.5 ? [0.38, 0.65, 0.23] : t < 0.75 ? [0.32, 0.55, 0.3] : [0.19, 0.6, 0.28];
-  return { h: sp[0], s: sp[1], l: sp[2] * (up ? 1 : 0.62) };
-}
-
 function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
   const trunk = useMemo<Place>(
     () => (i, o, c) => {
@@ -195,11 +208,9 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       o.rotation.set(rnd(i, 40) * 0.4, rnd(i, 41) * 6.28, rnd(i, 42) * 0.4);
       o.scale.set(sc * k, sc * k * 0.78, sc * k);
       const up = n >= 6;
-      const sp = species(t.t, true);
-      const dark = species(t.t, false);
-      // lower skirt is shaded, upper clumps catch the light, with per-clump variation
-      const l = (up ? sp.l : dark.l) * (0.9 + rnd(i, 43) * 0.3) + (n === 10 ? 0.05 : 0);
-      c.setHSL(sp.h + (rnd(i, 44) - 0.5) * 0.03, sp.s, l);
+      // lower skirt is shaded, upper clumps catch the light; each species leans a different hue
+      const hue = t.t < 0.25 ? -0.3 : t.t < 0.5 ? 0.3 : t.t < 0.75 ? 0 : -0.5;
+      leafTint(c, hue + (rnd(i, 44) - 0.5) * 0.2, (up ? 0.75 : 0.25) + (rnd(i, 43) - 0.5) * 0.4 + (n === 10 ? 0.15 : 0));
     },
     [seed, sign, zMin, zMax],
   );
@@ -215,7 +226,7 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       </Instances>
       <Instances count={count * CLUMPS} place={clump}>
         <icosahedronGeometry args={[1, 1]} />
-        {flat("#ffffff")}
+        <LeafMaterial />
       </Instances>
     </>
   );
@@ -278,14 +289,14 @@ function Bushes() {
       o.position.set(X_MIN + rnd(i, 5) * (X_MAX - X_MIN), 0.35 * sc, z);
       o.rotation.y = rnd(i, 6) * 6;
       o.scale.set(sc * 1.3, sc * 0.85, sc * 1.1);
-      c.setHSL(0.22 + rnd(i, 7) * 0.1, 0.5, 0.1 + rnd(i, 8) * 0.07);
+      leafTint(c, rnd(i, 7) - 0.5, 0.2 + rnd(i, 8) * 0.4);
     },
     [],
   );
   return (
     <Instances count={COUNT} place={bush}>
       <icosahedronGeometry args={[0.7, 1]} />
-      {flat("#ffffff")}
+      <LeafMaterial />
     </Instances>
   );
 }
