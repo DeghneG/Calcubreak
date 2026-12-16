@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Vehicle } from "./Vehicles";
 import Scenery from "./Scenery";
+import Sky, { SUN_DIR } from "./Sky";
 import {
   SURFACES,
   VEHICLES,
@@ -359,10 +360,15 @@ function World(props: SceneProps) {
 
   return (
     <>
-      <color attach="background" args={["#0e1116"]} />
-      <fog attach="fog" args={["#0e1116", 70, 230]} />
-      <hemisphereLight args={["#bcd4ff", "#1a1f26", 1.1]} />
-      <directionalLight position={[20, 30, 15]} intensity={1.8} />
+      <color attach="background" args={["#bcd9ee"]} />
+      <fog attach="fog" args={["#aecbe0", 80, 300]} />
+      <Sky wet={surface === "wet"} />
+      <hemisphereLight args={["#cfe4ff", "#2a3a2a", surface === "wet" ? 1.0 : 1.2]} />
+      <directionalLight
+        position={[SUN_DIR.x * 60, SUN_DIR.y * 60, SUN_DIR.z * 60]}
+        color={surface === "wet" ? "#cfd6dc" : "#fff1d6"}
+        intensity={surface === "wet" ? 0.9 : 2.2}
+      />
       <directionalLight position={[-12, 10, 22]} intensity={0.9} />
 
       <Road surface={surface} />
