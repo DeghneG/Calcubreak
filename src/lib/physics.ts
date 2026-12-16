@@ -11,7 +11,7 @@ export type VehicleId =
   | "corolla"
   | "camry"
   | "hilux"
-  | "tundra"
+  | "raptor"
   | "underbone"
   | "sportbike"
   | "cruiser";
@@ -48,7 +48,7 @@ export const VEHICLES: Record<
   corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.63, massKg: 1300, maxPayloadKg: 450, color: "#aeb7bf" },
   camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.92, massKg: 1550, maxPayloadKg: 450, color: "#e6e9ec" },
   hilux: { label: "Toyota Hilux", category: "pickup", shape: "pickup", lengthM: 5.34, massKg: 2000, maxPayloadKg: 1000, color: "#e7eaec" },
-  tundra: { label: "Toyota Tundra", category: "pickup", shape: "pickup", lengthM: 5.9, massKg: 2600, maxPayloadKg: 800, color: "#1f3a2e" },
+  raptor: { label: "Ford F-150 Raptor", category: "pickup", shape: "pickup", lengthM: 5.87, massKg: 2750, maxPayloadKg: 700, color: "#d9461c" },
   underbone: { label: "Underbone 110cc", category: "motorcycle", shape: "motorcycle", lengthM: 1.9, massKg: 100, maxPayloadKg: 150, color: "#2a5db0" },
   sportbike: { label: "Sport bike 600cc", category: "motorcycle", shape: "motorcycle", lengthM: 2.1, massKg: 190, maxPayloadKg: 150, color: "#d12a2a" },
   cruiser: { label: "Harley-Davidson Sportster Iron 1200", category: "motorcycle", shape: "motorcycle", lengthM: 2.3, massKg: 256, maxPayloadKg: 190, color: "#14161a" },
