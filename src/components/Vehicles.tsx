@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { VEHICLES, type VehicleId } from "@/lib/physics";
 
 // Origin of each vehicle group is its front bumper; the body extends toward -x, y is up,
 // and z is across the vehicle. Bodies are extruded side profiles, so they have a real
 // silhouette (sloped hood and windshield, roofline, trunk) instead of stacked boxes.
+
+// Live state shared with every part of one vehicle: distance travelled (drives wheel
+// spin) and whether the brake pedal is down (drives the brake lights).
+export type VehicleRig = {
+  distRef: { current: number };
+  brakeRef: { current: boolean };
+};
+const RigContext = createContext<VehicleRig | null>(null);
 
 type Pt = [number, number];
 
@@ -39,6 +48,9 @@ type Mats = {
   paintOf: (c: string) => React.ReactElement;
 };
 
+const TAIL_DIM = 0x5a0d0d;
+const TAIL_BRIGHT = 0xff3030;
+
 function Wheel({
   x,
   z,
@@ -52,26 +64,39 @@ function Wheel({
   w: number;
   mats: Mats;
 }) {
+  const rig = useContext(RigContext);
+  const spin = useRef<THREE.Group>(null);
+  // Rolling without slipping: rotation = distance / radius (top of the tire moves forward).
+  useFrame(() => {
+    if (spin.current && rig) spin.current.rotation.y = -rig.distRef.current / r;
+  });
   return (
     <group position={[x, r, z]} rotation={[Math.PI / 2, 0, 0]}>
-      <mesh>
-        <cylinderGeometry args={[r, r, w, 28]} />
-        {mats.tire}
-      </mesh>
-      <mesh>
-        <cylinderGeometry args={[r * 0.64, r * 0.64, w + 0.02, 24]} />
-        {mats.rim}
-      </mesh>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={i} rotation={[0, (i * Math.PI) / 5, 0]}>
-          <boxGeometry args={[r * 1.2, w + 0.035, 0.045]} />
+      <group ref={spin}>
+        <mesh>
+          <cylinderGeometry args={[r, r, w, 28]} />
+          {mats.tire}
+        </mesh>
+        <mesh>
+          <cylinderGeometry args={[r * 0.64, r * 0.64, w + 0.02, 24]} />
           {mats.rim}
         </mesh>
-      ))}
-      <mesh>
-        <cylinderGeometry args={[r * 0.2, r * 0.2, w + 0.05, 12]} />
-        {mats.dark}
-      </mesh>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <mesh key={i} rotation={[0, (i * Math.PI) / 5, 0]}>
+            <boxGeometry args={[r * 1.2, w + 0.035, 0.045]} />
+            {mats.rim}
+          </mesh>
+        ))}
+        <mesh>
+          <cylinderGeometry args={[r * 0.2, r * 0.2, w + 0.05, 12]} />
+          {mats.dark}
+        </mesh>
+        {/* tread block so the spin reads on the black tire */}
+        <mesh position={[0, 0, r - 0.01]}>
+          <boxGeometry args={[0.05, w + 0.01, 0.06]} />
+          {mats.rim}
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -536,14 +561,54 @@ export function Vehicle({
   type,
   color,
   opacity = 1,
+  rig,
 }: {
   type: VehicleId;
   color: string;
   opacity?: number;
+  rig?: VehicleRig;
 }) {
   const { lengthM: len, shape } = VEHICLES[type];
   const t = opacity < 1;
   const base = { transparent: t, opacity } as const;
+
+  // Tail-lamp material is shared by every lamp and recoloured when the brakes are applied.
+  const redMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: TAIL_DIM, transparent: t, opacity }),
+    [t, opacity],
+  );
+  useEffect(() => () => redMat.dispose(), [redMat]);
+  // Soft red pool of light on the road behind the vehicle (a cheap stand-in for a light).
+  const glowMat = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(c),
+      color: 0xff2a2a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+  }, []);
+  useEffect(
+    () => () => {
+      glowMat.map?.dispose();
+      glowMat.dispose();
+    },
+    [glowMat],
+  );
+  useFrame(() => {
+    const on = !!rig?.brakeRef.current;
+    redMat.color.setHex(on ? TAIL_BRIGHT : TAIL_DIM);
+    glowMat.setValues({ opacity: on ? 0.85 * opacity : 0 });
+  });
 
   const mats = useMemo<Mats>(() => {
     const paintOf = (c: string) => (
@@ -569,15 +634,20 @@ export function Vehicle({
       chrome: plain("#b9c0c8", 0.3, 0.7),
       tire: plain("#0e0f11", 0.95, 0),
       rim: plain("#9ea6af", 0.35, 0.7),
-      red: <meshBasicMaterial color="#ff2a2a" {...base} />,
+      red: <primitive object={redMat} attach="material" />,
       lamp: <meshBasicMaterial color="#fff3cf" {...base} />,
       white: plain("#f2f2f2", 0.6),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [color, t, opacity]);
+  }, [color, t, opacity, redMat]);
 
   return (
+    <RigContext.Provider value={rig ?? null}>
     <group>
+      <mesh position={[-len - 1.1, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+        <planeGeometry args={[4.2, 3.4]} />
+        <primitive object={glowMat} attach="material" />
+      </mesh>
       {/* soft contact shadow */}
       <mesh position={[-len / 2, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[len + 0.6, shape === "motorcycle" ? 0.9 : 2.4]} />
@@ -588,5 +658,6 @@ export function Vehicle({
       {shape === "jeepney" && <Jeepney len={len} mats={mats} />}
       {shape === "motorcycle" && <Motorcycle len={len} color={color} mats={mats} />}
     </group>
+    </RigContext.Provider>
   );
 }

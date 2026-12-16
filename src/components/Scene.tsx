@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Vehicle } from "./Vehicles";
 import {
@@ -112,6 +112,57 @@ function Road({ surface }: { surface: SurfaceId }) {
   );
 }
 
+// Falling rain: streaks live in world space and wrap around the camera, so they slip past
+// as the camera moves (which is what makes speed read in the driver view).
+function Rain() {
+  const COUNT = 2600;
+  const BOX = 70; // wrap width around the camera (m)
+  const HEIGHT = 26;
+  const geoRef = useRef<THREE.BufferGeometry>(null);
+  const drops = useRef<{ x: number; y: number; z: number; v: number }[]>([]);
+
+  useEffect(() => {
+    drops.current = Array.from({ length: COUNT }, () => ({
+      x: (Math.random() - 0.5) * BOX,
+      y: Math.random() * HEIGHT,
+      z: (Math.random() - 0.5) * BOX,
+      v: 16 + Math.random() * 8,
+    }));
+    geoRef.current?.setAttribute(
+      "position",
+      new THREE.BufferAttribute(new Float32Array(COUNT * 6), 3),
+    );
+  }, []);
+
+  useFrame(({ camera }, delta) => {
+    const geo = geoRef.current;
+    const pos = geo?.getAttribute("position") as THREE.BufferAttribute | undefined;
+    if (!pos || drops.current.length === 0) return;
+    const dt = Math.min(delta, 0.05);
+    const cx = camera.position.x;
+    const cz = camera.position.z;
+    const wrap = (v: number) => ((((v + BOX / 2) % BOX) + BOX) % BOX) - BOX / 2;
+    for (let i = 0; i < COUNT; i++) {
+      const d = drops.current[i];
+      d.y -= d.v * dt;
+      d.x -= 0.2 * d.v * dt; // light wind
+      if (d.y < 0) d.y += HEIGHT;
+      const x = cx + wrap(d.x - cx);
+      const z = cz + wrap(d.z - cz);
+      pos.setXYZ(i * 2, x, d.y, z);
+      pos.setXYZ(i * 2 + 1, x + 0.18, d.y + 0.85, z);
+    }
+    pos.needsUpdate = true;
+  });
+
+  return (
+    <lineSegments frustumCulled={false}>
+      <bufferGeometry ref={geoRef} />
+      <lineBasicMaterial color="#c4d8ff" transparent opacity={0.45} depthWrite={false} />
+    </lineSegments>
+  );
+}
+
 function Barrier({ x }: { x: number }) {
   const segs = [-2.8, -1.4, 0, 1.4, 2.8];
   return (
@@ -149,6 +200,12 @@ function World(props: SceneProps) {
   const skidL = useRef<THREE.Mesh>(null);
   const skidR = useRef<THREE.Mesh>(null);
   const look = useRef(new THREE.Vector3(25, 0.6, 0));
+  const mainDist = useRef(0);
+  const ghostDist = useRef(0);
+  const mainBrake = useRef(false);
+  const ghostBrake = useRef(false);
+  const mainRig = useMemo(() => ({ distRef: mainDist, brakeRef: mainBrake }), []);
+  const ghostRig = useMemo(() => ({ distRef: ghostDist, brakeRef: ghostBrake }), []);
   const gapGroup = useRef<THREE.Group>(null);
   const gapBar = useRef<THREE.Mesh>(null);
   const poleA = useRef<THREE.Mesh>(null);
@@ -171,6 +228,9 @@ function World(props: SceneProps) {
     const pm = Math.min(positionAt(main, time), obstacleM);
     const pg = Math.min(positionAt(ghost, time), obstacleM);
 
+    mainDist.current = pm;
+    ghostDist.current = pg;
+    mainBrake.current = ghostBrake.current = runId > 0 && time >= reactionS;
     if (mainRef.current) {
       mainRef.current.position.x = pm;
       mainRef.current.visible = pov !== "driver"; // you are inside it
@@ -303,6 +363,7 @@ function World(props: SceneProps) {
       <directionalLight position={[-12, 10, 22]} intensity={0.9} />
 
       <Road surface={surface} />
+      {surface === "wet" && <Rain />}
       <Barrier x={obstacleM} />
 
       <mesh ref={skidL} visible={false}>
@@ -336,12 +397,12 @@ function World(props: SceneProps) {
       </group>
 
       <group ref={mainRef} position={[0, 0, MAIN_Z]}>
-        <Vehicle type={vehicle} color={VEHICLES[vehicle].color} />
+        <Vehicle type={vehicle} color={VEHICLES[vehicle].color} rig={mainRig} />
       </group>
 
       {showGhost && surface !== "dry" && (
         <group ref={ghostRef} position={[0, 0, GHOST_Z]}>
-          <Vehicle type={vehicle} color="#9aa4ad" opacity={0.4} />
+          <Vehicle type={vehicle} color="#9aa4ad" opacity={0.4} rig={ghostRig} />
         </group>
       )}
     </>
