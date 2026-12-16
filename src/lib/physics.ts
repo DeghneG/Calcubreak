@@ -4,7 +4,8 @@
 export const G = 9.81; // m/s^2
 
 export type SurfaceId = "dry" | "wet" | "muddy";
-export type VehicleId = "jeepney" | "car" | "motorcycle";
+export type VehicleId = "jeepney" | "corolla" | "camry" | "hilux" | "motorcycle";
+export type VehicleShape = "jeepney" | "sedan" | "pickup" | "motorcycle";
 
 // Typical textbook friction coefficients (tire on road). Approximate values.
 export const SURFACES: Record<
@@ -16,12 +17,39 @@ export const SURFACES: Record<
   muddy: { label: "Muddy road", mu: 0.3, color: "#5a4631" },
 };
 
-// Approximate lengths in meters, used only for "how many vehicles long" comparisons.
-export const VEHICLES: Record<VehicleId, { label: string; lengthM: number }> = {
-  jeepney: { label: "Jeepney", lengthM: 7 },
-  car: { label: "Car", lengthM: 4.5 },
-  motorcycle: { label: "Motorcycle", lengthM: 2 },
+// Approximate lengths (m) and kerb masses (kg, with driver). Rounded typical figures,
+// not exact specs for any model year. maxPayloadKg is roughly what the vehicle can carry.
+export const VEHICLES: Record<
+  VehicleId,
+  {
+    label: string;
+    shape: VehicleShape;
+    lengthM: number;
+    massKg: number;
+    maxPayloadKg: number;
+  }
+> = {
+  jeepney: { label: "Jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 2000 },
+  corolla: { label: "Toyota Corolla", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450 },
+  camry: { label: "Toyota Camry", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450 },
+  hilux: { label: "Toyota Hilux", shape: "pickup", lengthM: 5.3, massKg: 2000, maxPayloadKg: 1000 },
+  motorcycle: { label: "Motorcycle", shape: "motorcycle", lengthM: 2, massKg: 160, maxPayloadKg: 150 },
 };
+
+// Mass does not appear in v^2 / (2 * mu * g): tire grip scales with weight, so it cancels.
+// Real tires are slightly load-sensitive though (friction falls a little as load rises),
+// which we model as mu * (m / 1500 kg)^-0.1. This is an approximation, and a small effect.
+export const REF_MASS_KG = 1500;
+export const LOAD_SENSITIVITY = 0.1;
+export function loadFactor(massKg: number): number {
+  return Math.pow(massKg / REF_MASS_KG, -LOAD_SENSITIVITY);
+}
+
+// Kinetic energy in kilojoules: 1/2 m v^2.
+export function kineticEnergyKJ(massKg: number, speedKmh: number): number {
+  const v = speedKmh / 3.6;
+  return (0.5 * massKg * v * v) / 1000;
+}
 
 export type BrakeInput = {
   speedKmh: number;

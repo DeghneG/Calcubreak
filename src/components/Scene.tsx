@@ -7,14 +7,16 @@ import * as THREE from "three";
 import {
   SURFACES,
   VEHICLES,
+  loadFactor,
   positionAt,
+  speedAtKmh,
   stoppingDistances,
   type BrakeInput,
   type SurfaceId,
   type VehicleId,
 } from "@/lib/physics";
 
-export type Pov = "chase" | "side" | "front" | "top";
+export type Pov = "chase" | "side" | "front" | "top" | "driver";
 
 export type Phase = "idle" | "reacting" | "braking" | "done";
 
@@ -22,12 +24,15 @@ export type SceneProps = {
   vehicle: VehicleId;
   surface: SurfaceId;
   speedKmh: number;
+  massKg: number; // total mass: kerb + payload
   reactionS: number;
   obstacleM: number;
   showGhost: boolean;
   slowMo: boolean;
   closeUp: boolean;
   pov: Pov;
+  speedoRef?: React.RefObject<HTMLElement | null>; // live speed readout for the driver HUD
+  gapHudRef?: React.RefObject<HTMLElement | null>; // live gap readout for the driver HUD
   runId: number; // 0 = idle, increments on every Brake press
   onPhase: (p: Phase) => void;
 };
@@ -69,7 +74,7 @@ function Vehicle({
   color: string;
   opacity?: number;
 }) {
-  const len = VEHICLES[type].lengthM;
+  const { lengthM: len, shape } = VEHICLES[type];
   const t = opacity < 1;
   const m = (c: string) => (
     <meshStandardMaterial color={c} transparent={t} opacity={opacity} roughness={0.6} />
@@ -80,25 +85,28 @@ function Vehicle({
   return (
     <group>
       <mesh position={[-len / 2, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[len + 0.6, type === "motorcycle" ? 0.9 : 2.3]} />
+        <planeGeometry args={[len + 0.6, shape === "motorcycle" ? 0.9 : shape === "pickup" ? 2.4 : 2.3]} />
         <meshBasicMaterial color="#000" transparent opacity={0.28 * opacity} />
       </mesh>
 
-      {(type === "car" || type === "jeepney") &&
+      {shape !== "motorcycle" &&
         [-0.7, 0.7].map((z) => (
-          <mesh key={z} position={[-len - 0.02, type === "car" ? 0.8 : 0.75, z]}>
+          <mesh
+            key={z}
+            position={[-len - 0.02, shape === "jeepney" ? 0.75 : shape === "pickup" ? 1.0 : 0.8, z]}
+          >
             <boxGeometry args={[0.06, 0.2, 0.35]} />
             <meshBasicMaterial color="#ff2a2a" transparent={t} opacity={opacity} />
           </mesh>
         ))}
-      {type === "motorcycle" && (
+      {shape === "motorcycle" && (
         <mesh position={[-len - 0.02, 0.85, 0]}>
           <boxGeometry args={[0.06, 0.14, 0.2]} />
           <meshBasicMaterial color="#ff2a2a" transparent={t} opacity={opacity} />
         </mesh>
       )}
 
-      {type === "car" && (
+      {shape === "sedan" && (
         <>
           <mesh position={[-len / 2, 0.65, 0]}>
             <boxGeometry args={[len, 0.8, 1.8]} />
@@ -116,7 +124,46 @@ function Vehicle({
         </>
       )}
 
-      {type === "jeepney" && (
+      {shape === "pickup" && (
+        <>
+          {/* hood */}
+          <mesh position={[-0.75, 0.95, 0]}>
+            <boxGeometry args={[1.5, 0.75, 1.9]} />
+            {m(color)}
+          </mesh>
+          {/* cab */}
+          <mesh position={[-2.2, 1.15, 0]}>
+            <boxGeometry args={[1.5, 1.15, 1.9]} />
+            {m(color)}
+          </mesh>
+          <mesh position={[-2.15, 1.95, 0]}>
+            <boxGeometry args={[1.25, 0.6, 1.75]} />
+            {glass}
+          </mesh>
+          {/* tray: floor and side walls */}
+          <mesh position={[-len + 1.15, 0.8, 0]}>
+            <boxGeometry args={[2.3, 0.3, 1.9]} />
+            {m(color)}
+          </mesh>
+          {[-0.95, 0.95].map((z) => (
+            <mesh key={z} position={[-len + 1.15, 1.15, z]}>
+              <boxGeometry args={[2.3, 0.45, 0.08]} />
+              {m(color)}
+            </mesh>
+          ))}
+          <mesh position={[-len + 0.05, 1.15, 0]}>
+            <boxGeometry args={[0.08, 0.45, 1.9]} />
+            {m(color)}
+          </mesh>
+          {[-0.2, -0.8].map((f) =>
+            [-1.0, 1.0].map((z) => (
+              <Wheel key={`${f}${z}`} x={len * f} z={z} r={0.42} mat={tire} />
+            )),
+          )}
+        </>
+      )}
+
+      {shape === "jeepney" && (
         <>
           <mesh position={[-len / 2, 1.0, 0]}>
             <boxGeometry args={[len, 1.3, 2.0]} />
@@ -142,7 +189,7 @@ function Vehicle({
         </>
       )}
 
-      {type === "motorcycle" && (
+      {shape === "motorcycle" && (
         <>
           <mesh position={[-len * 0.5, 0.75, 0]}>
             <boxGeometry args={[len * 0.7, 0.35, 0.3]} />
@@ -168,6 +215,10 @@ function Road({ surface }: { surface: SurfaceId }) {
   const s = SURFACES[surface];
   const dashes = Array.from({ length: 50 }, (_, i) => -50 + i * 6);
   const ticks = Array.from({ length: 22 }, (_, i) => i * 10);
+  // Roadside reflector posts every 5 m: they streak past and make speed readable.
+  const posts = Array.from({ length: 30 }, (_, i) => i * 5 - 10).flatMap(
+    (x) => [[x, -(ROAD_W / 2 + 0.6)], [x, ROAD_W / 2 + 0.6]] as const,
+  );
   return (
     <group>
       <mesh position={[0, -0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -196,6 +247,18 @@ function Road({ surface }: { surface: SurfaceId }) {
           <planeGeometry args={[2.6, 0.14]} />
           <meshBasicMaterial color="#f2b33d" />
         </mesh>
+      ))}
+      {posts.map(([x, z]) => (
+        <group key={`${x}${z}`} position={[x, 0, z]}>
+          <mesh position={[0, 0.45, 0]}>
+            <boxGeometry args={[0.1, 0.9, 0.1]} />
+            <meshStandardMaterial color="#e8eaed" />
+          </mesh>
+          <mesh position={[0, 0.8, 0]}>
+            <boxGeometry args={[0.12, 0.18, 0.12]} />
+            <meshBasicMaterial color={z < 0 ? "#ff2a2a" : "#f2b33d"} />
+          </mesh>
+        </group>
       ))}
       {ticks.map((d) => (
         <group key={d}>
@@ -236,10 +299,11 @@ function Barrier({ x }: { x: number }) {
 }
 
 function World(props: SceneProps) {
-  const { vehicle, surface, speedKmh, reactionS, obstacleM, showGhost, slowMo, closeUp, pov, runId, onPhase } = props;
+  const { vehicle, surface, speedKmh, massKg, reactionS, obstacleM, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
-  const main: BrakeInput = { speedKmh, mu: SURFACES[surface].mu, reactionS };
-  const ghost: BrakeInput = { speedKmh, mu: SURFACES.dry.mu, reactionS };
+  const lf = loadFactor(massKg);
+  const main: BrakeInput = { speedKmh, mu: SURFACES[surface].mu * lf, reactionS };
+  const ghost: BrakeInput = { speedKmh, mu: SURFACES.dry.mu * lf, reactionS };
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
   const tEnd = reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8;
@@ -257,6 +321,8 @@ function World(props: SceneProps) {
   const poleA = useRef<THREE.Mesh>(null);
   const poleB = useRef<THREE.Mesh>(null);
   const gapText = useRef<HTMLSpanElement>(null);
+  const dive = useRef(0); // 0..1 nose-down while braking (driver view)
+  const crashAt = useRef<number | null>(null); // run time of the impact
 
   useEffect(() => {
     t.current = 0;
@@ -272,7 +338,16 @@ function World(props: SceneProps) {
     const pm = Math.min(positionAt(main, time), obstacleM);
     const pg = Math.min(positionAt(ghost, time), obstacleM);
 
-    if (mainRef.current) mainRef.current.position.x = pm;
+    if (mainRef.current) {
+      mainRef.current.position.x = pm;
+      mainRef.current.visible = pov !== "driver"; // you are inside it
+    }
+    if (speedoRef?.current) {
+      const crashed = pm >= obstacleM;
+      speedoRef.current.textContent = String(
+        Math.round(runId === 0 ? 0 : crashed ? 0 : speedAtKmh(main, time)),
+      );
+    }
     if (ghostRef.current) ghostRef.current.position.x = pg;
 
     const skidLen = Math.max(0, pm - mainStop.reactionM);
@@ -297,6 +372,13 @@ function World(props: SceneProps) {
     if (poleA.current) poleA.current.position.x = -gap / 2;
     if (poleB.current) poleB.current.position.x = gap / 2;
     if (gapText.current) gapText.current.textContent = `Gap ${gap.toFixed(1)} m`;
+    if (gapHudRef?.current) gapHudRef.current.textContent = gap.toFixed(1);
+
+    const crashed = runId > 0 && pm >= obstacleM - 1e-6;
+    if (!crashed) crashAt.current = null;
+    else if (crashAt.current === null) crashAt.current = time;
+    const stillMoving = runId > 0 && !crashed && time > reactionS && speedAtKmh(main, time) > 0;
+    dive.current += ((stillMoving ? 1 : 0) - dive.current) * (1 - Math.exp(-6 * delta));
 
     const cam = state.camera;
     const aspect = state.size.width / state.size.height;
@@ -328,7 +410,31 @@ function World(props: SceneProps) {
       target = new THREE.Vector3(cx, 0, 0);
       up = UP_TOP;
     }
+    if (pov === "driver") {
+      // Eye point in the driver's seat, looking down the lane.
+      const shape = VEHICLES[vehicle].shape;
+      const eyeY =
+        shape === "jeepney" ? 2.0 : shape === "motorcycle" ? 1.75 : shape === "pickup" ? 1.8 : 1.25;
+      const eyeX = pm - (shape === "motorcycle" ? 0.9 : 1.4);
+      // Braking pitches the nose down (harder on grippy roads); an impact jolts the cabin.
+      const pitch = dive.current * 2.2 * (SURFACES[surface].mu / 0.7);
+      want = new THREE.Vector3(eyeX, eyeY - 0.12 * dive.current, MAIN_Z);
+      target = new THREE.Vector3(pm + 40, eyeY - 0.9 - pitch, MAIN_Z);
+      if (crashAt.current !== null) {
+        const shake = Math.max(0, 1 - (time - crashAt.current) * 2.5);
+        want.x -= shake * 0.5;
+        want.y += (Math.random() - 0.5) * 0.35 * shake;
+        want.z += (Math.random() - 0.5) * 0.35 * shake;
+      }
+    }
     cam.up.copy(up);
+    const driving = pov === "driver";
+    const persp = cam as THREE.PerspectiveCamera;
+    const fov = driving ? 70 : 55;
+    if (persp.fov !== fov) {
+      persp.fov = fov;
+      persp.updateProjectionMatrix();
+    }
     if (focusGap) {
       // Close-up from the roadside, framed on the space between vehicle and obstacle.
       const g = Math.max(gap, 3);
@@ -337,7 +443,8 @@ function World(props: SceneProps) {
       want = new THREE.Vector3(cx, 2.2 + g * 0.08, dist);
       target = new THREE.Vector3(cx, 0.5, MAIN_Z);
     }
-    const k = 1 - Math.exp(-3 * delta);
+    // Driver view is locked to the seat; the other views ease into place.
+    const k = driving ? 1 : 1 - Math.exp(-3 * delta);
     cam.position.lerp(want, k);
     look.current.lerp(target, k);
     cam.lookAt(look.current);

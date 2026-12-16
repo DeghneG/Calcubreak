@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { impactSpeedKmh, positionAt, stoppingDistances } from "./physics";
+import {
+  REF_MASS_KG,
+  impactSpeedKmh,
+  kineticEnergyKJ,
+  loadFactor,
+  positionAt,
+  speedAtKmh,
+  stoppingDistances,
+} from "./physics";
 
 // Expected values are worked by hand from d = v^2 / (2 * mu * g), g = 9.81.
 // 60 km/h = 16.6667 m/s, v^2 = 277.78.
@@ -71,5 +79,38 @@ describe("impactSpeedKmh", () => {
 
   it("hits at about 42.7 km/h with 10 m of braking room", () => {
     expect(impactSpeedKmh(input, 35)).toBeCloseTo(42.66, 1);
+  });
+});
+
+describe("speedAtKmh", () => {
+  const input = { speedKmh: 60, mu: 0.4, reactionS: 1.5 };
+
+  it("holds full speed during the reaction time", () => {
+    expect(speedAtKmh(input, 1)).toBeCloseTo(60, 5);
+    expect(speedAtKmh(input, 1.5)).toBeCloseTo(60, 5);
+  });
+
+  it("drops linearly while braking and reaches 0 at the stop", () => {
+    // decel = 0.4 * 9.81 = 3.924 m/s^2; after 2 s of braking: 16.667 - 7.848 = 8.819 m/s = 31.75 km/h
+    expect(speedAtKmh(input, 3.5)).toBeCloseTo(31.75, 1);
+    expect(speedAtKmh(input, 100)).toBe(0);
+  });
+});
+
+describe("mass effects", () => {
+  it("kinetic energy of a 1500 kg vehicle at 36 km/h (10 m/s) is 75 kJ", () => {
+    expect(kineticEnergyKJ(1500, 36)).toBeCloseTo(75, 5);
+  });
+
+  it("energy scales linearly with mass and with the square of speed", () => {
+    expect(kineticEnergyKJ(3000, 60)).toBeCloseTo(2 * kineticEnergyKJ(1500, 60), 5);
+    expect(kineticEnergyKJ(1500, 120)).toBeCloseTo(4 * kineticEnergyKJ(1500, 60), 5);
+  });
+
+  it("load factor is 1 at the reference mass and shrinks as load grows", () => {
+    expect(loadFactor(REF_MASS_KG)).toBeCloseTo(1, 10);
+    expect(loadFactor(3000)).toBeLessThan(1);
+    expect(loadFactor(3000)).toBeCloseTo(0.933, 3); // 2^-0.1
+    expect(loadFactor(750)).toBeGreaterThan(1);
   });
 });

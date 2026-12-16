@@ -1,11 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   SURFACES,
   VEHICLES,
   impactSpeedKmh,
+  kineticEnergyKJ,
+  loadFactor,
   stoppingDistances,
   type SurfaceId,
   type VehicleId,
@@ -30,6 +32,7 @@ const POVS: { id: Pov; label: string }[] = [
   { id: "side", label: "Side" },
   { id: "front", label: "Front" },
   { id: "top", label: "Top" },
+  { id: "driver", label: "Driver" },
 ];
 
 const STATUS: Record<Phase, string> = {
@@ -262,16 +265,106 @@ function Readout({
   );
 }
 
+// Windshield frame and dashboard drawn over the 3D view for the driver's seat.
+function DriverHud({
+  vehicle,
+  speedoRef,
+  gapHudRef,
+  phase,
+  crash,
+  runKey,
+}: {
+  vehicle: VehicleId;
+  speedoRef: React.RefObject<HTMLSpanElement | null>;
+  gapHudRef: React.RefObject<HTMLSpanElement | null>;
+  phase: Phase;
+  crash: boolean;
+  runKey: number;
+}) {
+  const bike = VEHICLES[vehicle].shape === "motorcycle";
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {/* run cues: drawn under the pillars and dash */}
+      {phase === "braking" && <div className="hud-brake-vignette absolute inset-0" />}
+      {phase === "done" && crash && <div key={runKey} className="hud-crash-flash absolute inset-0" />}
+      {!bike && (
+        <>
+          {/* roof header and A-pillars */}
+          <div className="absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b from-black to-[#0b0c0e]" />
+          <div
+            className="absolute inset-y-0 left-0 w-[16%] bg-[#0b0c0e]"
+            style={{ clipPath: "polygon(0 0, 55% 0, 100% 100%, 0 100%)" }}
+          />
+          <div
+            className="absolute inset-y-0 right-0 w-[16%] bg-[#0b0c0e]"
+            style={{ clipPath: "polygon(45% 0, 100% 0, 100% 100%, 0 100%)" }}
+          />
+          {/* rear-view mirror */}
+          <div className="absolute left-1/2 top-[7%] h-[5%] w-[14%] -translate-x-1/2 rounded-b-lg border border-black bg-gradient-to-b from-[#1a1f26] to-[#0a0c0f] shadow-lg" />
+        </>
+      )}
+      {phase === "reacting" && (
+        <div className="hud-blink absolute left-1/2 top-[16%] -translate-x-1/2 rounded-md border-2 border-[#ffb12b] bg-black/60 px-5 py-2 text-center">
+          <p className="digits glow-amber text-2xl font-bold tracking-[0.25em]">HAZARD AHEAD</p>
+          <p className="engrave !text-[10px]">reacting…</p>
+        </div>
+      )}
+      {phase === "braking" && (
+        <div className="absolute left-1/2 top-[16%] -translate-x-1/2 rounded-md border-2 border-[#ff4b3a] bg-black/60 px-5 py-2">
+          <p className="digits glow-red text-2xl font-bold tracking-[0.25em]">BRAKING</p>
+        </div>
+      )}
+      {phase === "done" && (
+        <div
+          className={`absolute left-1/2 top-[16%] -translate-x-1/2 rounded-md border-2 bg-black/60 px-5 py-2 ${
+            crash ? "border-[#ff4b3a]" : "border-[#5cff9d]"
+          }`}
+        >
+          <p className={`digits text-2xl font-bold tracking-[0.25em] ${crash ? "glow-red" : "glow-green"}`}>
+            {crash ? "IMPACT" : "STOPPED"}
+          </p>
+        </div>
+      )}
+      {/* dashboard */}
+      <div
+        className="absolute inset-x-0 bottom-0 h-[24%] bg-gradient-to-b from-[#1c1f24] to-black"
+        style={{ clipPath: "ellipse(75% 100% at 50% 100%)" }}
+      />
+      <div
+        className="absolute bottom-[3%] left-1/2 w-[190px] -translate-x-1/2 rounded-xl border border-black bg-[#05090a] px-4 py-2 text-center"
+        style={{ boxShadow: "inset 0 0 14px #000, 0 0 0 3px #15181c" }}
+      >
+        <div className="digits glow-amber text-4xl font-bold leading-none">
+          <span ref={speedoRef}>0</span>
+        </div>
+        <div className="engrave mt-1 !text-[9px]">km/h</div>
+      </div>
+      <div
+        className="absolute bottom-[4%] left-1/2 ml-[130px] rounded-lg border border-black bg-[#05090a] px-3 py-1.5 text-center"
+        style={{ boxShadow: "inset 0 0 10px #000, 0 0 0 2px #15181c" }}
+      >
+        <div className="digits glow-green text-xl font-bold leading-none">
+          <span ref={gapHudRef}>—</span>
+        </div>
+        <div className="engrave mt-0.5 !text-[8px]">gap m</div>
+      </div>
+    </div>
+  );
+}
+
 export default function CalcuBreak() {
   const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
   const [surface, setSurface] = useState<SurfaceId>("wet");
   const [speedKmh, setSpeedKmh] = useState(60);
+  const [payloadKg, setPayloadKg] = useState(100);
   const [reactionS, setReactionS] = useState(1.5);
   const [obstacleM, setObstacleM] = useState(40);
   const [showGhost, setShowGhost] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
   const [pov, setPov] = useState<Pov>("chase");
+  const speedoRef = useRef<HTMLSpanElement>(null);
+  const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");
 
@@ -280,11 +373,21 @@ export default function CalcuBreak() {
     set(v);
     setRunId(0);
   };
+  const selectVehicle = (id: VehicleId) => {
+    setVehicle(id);
+    setPayloadKg((p) => Math.min(p, VEHICLES[id].maxPayloadKg));
+    setRunId(0);
+  };
 
-  const mu = SURFACES[surface].mu;
+  const spec = VEHICLES[vehicle];
+  const massKg = spec.massKg + payloadKg;
+  const baseMu = SURFACES[surface].mu;
+  const mu = baseMu * loadFactor(massKg); // load-sensitive tire grip
   const input = { speedKmh, mu, reactionS };
   const d = stoppingDistances(input);
   const impact = impactSpeedKmh(input, obstacleM);
+  const energyKJ = kineticEnergyKJ(massKg, speedKmh);
+  const impactKJ = kineticEnergyKJ(massKg, impact);
   const lengths = d.totalM / VEHICLES[vehicle].lengthM;
   const margin = obstacleM - d.totalM;
   const span = Math.max(d.totalM, obstacleM) * 1.08;
@@ -298,16 +401,19 @@ export default function CalcuBreak() {
           vehicle={vehicle}
           surface={surface}
           speedKmh={speedKmh}
+          massKg={massKg}
           reactionS={reactionS}
           obstacleM={obstacleM}
           showGhost={showGhost}
           slowMo={slowMo}
           closeUp={closeUp}
           pov={pov}
+          speedoRef={speedoRef}
+          gapHudRef={gapHudRef}
           runId={runId}
           onPhase={setPhase}
         />
-        <div className="pointer-events-none absolute left-4 top-4">
+        <div className="pointer-events-none absolute left-4 top-4 z-10">
           <h1 className="text-xl font-semibold tracking-tight">CalcuBreak</h1>
           <p className="text-xs text-white/60">See how far you really need to stop.</p>
           {showGhost && surface !== "dry" && (
@@ -316,12 +422,22 @@ export default function CalcuBreak() {
             </p>
           )}
         </div>
+        {pov === "driver" && (
+          <DriverHud
+            vehicle={vehicle}
+            speedoRef={speedoRef}
+            gapHudRef={gapHudRef}
+            phase={phase}
+            crash={impact > 0}
+            runKey={runId}
+          />
+        )}
         <div className="sr-only" aria-live="polite">
           {STATUS[phase]}
         </div>
         {phase === "done" && (
           <div
-            className={`absolute inset-x-4 bottom-4 rounded-xl px-4 py-3 text-center text-base font-semibold lg:left-1/2 lg:w-[460px] lg:-translate-x-1/2 ${
+            className={`absolute inset-x-4 ${pov === "driver" ? "bottom-[27%]" : "bottom-4"} rounded-xl px-4 py-3 text-center text-base font-semibold lg:left-1/2 lg:w-[460px] lg:-translate-x-1/2 ${
               impact > 0 ? "bg-[#c8452d] text-white" : "bg-[#2f7f79] text-white"
             }`}
           >
@@ -374,7 +490,7 @@ export default function CalcuBreak() {
 
         {/* Selectors */}
         <Module title="Camera view">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-2">
             {POVS.map((v) => (
               <PushButton key={v.id} active={pov === v.id} onClick={() => setPov(v.id)}>
                 {v.label}
@@ -386,7 +502,7 @@ export default function CalcuBreak() {
         <Module title="Vehicle select">
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(VEHICLES) as VehicleId[]).map((id) => (
-              <PushButton key={id} active={vehicle === id} onClick={() => edit(setVehicle)(id)}>
+              <PushButton key={id} active={vehicle === id} onClick={() => selectVehicle(id)}>
                 {VEHICLES[id].label}
               </PushButton>
             ))}
@@ -417,6 +533,15 @@ export default function CalcuBreak() {
                 ))}
               </div>
             </div>
+            <Fader
+              label="Passengers & cargo"
+              value={Math.min(payloadKg, spec.maxPayloadKg)}
+              unit="kg"
+              min={0}
+              max={spec.maxPayloadKg}
+              step={50}
+              onChange={edit(setPayloadKg)}
+            />
             <Fader label="Obstacle distance" value={obstacleM} unit="m" min={10} max={120} step={5} onChange={edit(setObstacleM)} />
           </div>
         </Module>
@@ -449,6 +574,12 @@ export default function CalcuBreak() {
               <Readout label="Total" value={`${d.totalM.toFixed(1)} m`} tone="green" />
             </dl>
 
+            <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+              <Readout label="Total mass" value={`${massKg.toLocaleString()} kg`} />
+              <Readout label="Energy" value={`${energyKJ.toFixed(0)} kJ`} tone="red" />
+              <Readout label="At impact" value={impact > 0 ? `${impactKJ.toFixed(0)} kJ` : "0 kJ"} tone={impact > 0 ? "red" : "green"} />
+            </dl>
+
             <div className="mt-3 border-t border-white/10 pt-3 text-center">
               <p className="engrave !text-[9.5px]">{margin >= 0 ? "Gap to obstacle" : "Overshoot"}</p>
               <p className={`digits text-3xl font-bold ${margin >= 0 ? "glow-green" : "glow-red"}`}>
@@ -461,7 +592,7 @@ export default function CalcuBreak() {
             </div>
           </div>
           <p className="mt-3 text-center text-xs text-white/60">
-            About {lengths.toFixed(1)} {VEHICLES[vehicle].label.toLowerCase()} lengths lined up, just to stop.
+            About {lengths.toFixed(1)} {VEHICLES[vehicle].label.toLowerCase()} lengths lined up, just to stop. At {speedKmh} km/h this {massKg.toLocaleString()} kg vehicle carries {energyKJ.toFixed(0)} kJ of energy, and the brakes have to turn all of it into heat.
           </p>
         </Module>
 
@@ -472,8 +603,16 @@ export default function CalcuBreak() {
             <p className="digits text-[13px] text-white">reaction = v · t</p>
             <p>
               v is speed in m/s, μ is tire-road friction ({SURFACES[surface].label.toLowerCase()}: μ ={" "}
-              {SURFACES[surface].mu}), g = 9.81 m/s². Double your speed and braking distance
-              becomes 4 times longer.
+              {baseMu}), g = 9.81 m/s². Double your speed and braking distance
+              becomes 4 times longer.</p>
+            <p className="digits text-[13px] text-white">energy = ½ · m · v²</p>
+            <p>
+              Mass cancels out of the braking formula: a heavier vehicle gets proportionally more
+              grip, so on its own it does not stop in a shorter or longer distance. What weight
+              changes is the energy the brakes must absorb, and how hard a crash hits (double the
+              mass, double the energy). We also apply a small load penalty to tire grip
+              (μ × (m / 1500 kg)^−0.1, currently ×{loadFactor(massKg).toFixed(3)}), which is an
+              approximation.
             </p>
             <p className="text-white/50">
               Educational estimate, not a safety guarantee. Friction values are typical textbook
