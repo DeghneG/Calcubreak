@@ -4,6 +4,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { Vehicle } from "./Vehicles";
 import {
   SURFACES,
   VEHICLES,
@@ -42,174 +43,6 @@ const UP_TOP = new THREE.Vector3(0, 0, -1);
 const ROAD_W = 8;
 const MAIN_Z = -1.9;
 const GHOST_Z = 1.9;
-
-function Wheel({
-  x,
-  z,
-  r,
-  w = 0.3,
-  mat,
-}: {
-  x: number;
-  z: number;
-  r: number;
-  w?: number;
-  mat: React.ReactNode;
-}) {
-  return (
-    <mesh position={[x, r, z]} rotation={[Math.PI / 2, 0, 0]}>
-      <cylinderGeometry args={[r, r, w, 18]} />
-      {mat}
-    </mesh>
-  );
-}
-
-// Origin of the vehicle group is its front bumper; the body extends toward -x.
-function Vehicle({
-  type,
-  color,
-  opacity = 1,
-}: {
-  type: VehicleId;
-  color: string;
-  opacity?: number;
-}) {
-  const { lengthM: len, shape } = VEHICLES[type];
-  const t = opacity < 1;
-  const m = (c: string) => (
-    <meshStandardMaterial color={c} transparent={t} opacity={opacity} roughness={0.6} />
-  );
-  const tire = m("#15171a");
-  const glass = m("#1b2733");
-
-  return (
-    <group>
-      <mesh position={[-len / 2, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[len + 0.6, shape === "motorcycle" ? 0.9 : shape === "pickup" ? 2.4 : 2.3]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.28 * opacity} />
-      </mesh>
-
-      {shape !== "motorcycle" &&
-        [-0.7, 0.7].map((z) => (
-          <mesh
-            key={z}
-            position={[-len - 0.02, shape === "jeepney" ? 0.75 : shape === "pickup" ? 1.0 : 0.8, z]}
-          >
-            <boxGeometry args={[0.06, 0.2, 0.35]} />
-            <meshBasicMaterial color="#ff2a2a" transparent={t} opacity={opacity} />
-          </mesh>
-        ))}
-      {shape === "motorcycle" && (
-        <mesh position={[-len - 0.02, 0.85, 0]}>
-          <boxGeometry args={[0.06, 0.14, 0.2]} />
-          <meshBasicMaterial color="#ff2a2a" transparent={t} opacity={opacity} />
-        </mesh>
-      )}
-
-      {shape === "sedan" && (
-        <>
-          <mesh position={[-len / 2, 0.65, 0]}>
-            <boxGeometry args={[len, 0.8, 1.8]} />
-            {m(color)}
-          </mesh>
-          <mesh position={[-len * 0.55, 1.35, 0]}>
-            <boxGeometry args={[len * 0.5, 0.7, 1.6]} />
-            {glass}
-          </mesh>
-          {[-0.2, -0.8].map((f) =>
-            [-0.95, 0.95].map((z) => (
-              <Wheel key={`${f}${z}`} x={len * f} z={z} r={0.35} mat={tire} />
-            )),
-          )}
-        </>
-      )}
-
-      {shape === "pickup" && (
-        <>
-          {/* hood */}
-          <mesh position={[-0.75, 0.95, 0]}>
-            <boxGeometry args={[1.5, 0.75, 1.9]} />
-            {m(color)}
-          </mesh>
-          {/* cab */}
-          <mesh position={[-2.2, 1.15, 0]}>
-            <boxGeometry args={[1.5, 1.15, 1.9]} />
-            {m(color)}
-          </mesh>
-          <mesh position={[-2.15, 1.95, 0]}>
-            <boxGeometry args={[1.25, 0.6, 1.75]} />
-            {glass}
-          </mesh>
-          {/* tray: floor and side walls */}
-          <mesh position={[-len + 1.15, 0.8, 0]}>
-            <boxGeometry args={[2.3, 0.3, 1.9]} />
-            {m(color)}
-          </mesh>
-          {[-0.95, 0.95].map((z) => (
-            <mesh key={z} position={[-len + 1.15, 1.15, z]}>
-              <boxGeometry args={[2.3, 0.45, 0.08]} />
-              {m(color)}
-            </mesh>
-          ))}
-          <mesh position={[-len + 0.05, 1.15, 0]}>
-            <boxGeometry args={[0.08, 0.45, 1.9]} />
-            {m(color)}
-          </mesh>
-          {[-0.2, -0.8].map((f) =>
-            [-1.0, 1.0].map((z) => (
-              <Wheel key={`${f}${z}`} x={len * f} z={z} r={0.42} mat={tire} />
-            )),
-          )}
-        </>
-      )}
-
-      {shape === "jeepney" && (
-        <>
-          <mesh position={[-len / 2, 1.0, 0]}>
-            <boxGeometry args={[len, 1.3, 2.0]} />
-            {m(color)}
-          </mesh>
-          <mesh position={[-len / 2, 0.62, 0]}>
-            <boxGeometry args={[len + 0.02, 0.28, 2.04]} />
-            {m("#f2b33d")}
-          </mesh>
-          <mesh position={[-len / 2, 1.72, 0]}>
-            <boxGeometry args={[len * 1.02, 0.12, 2.1]} />
-            {m("#c8452d")}
-          </mesh>
-          <mesh position={[-0.03, 1.25, 0]}>
-            <boxGeometry args={[0.06, 0.6, 1.7]} />
-            {glass}
-          </mesh>
-          {[-0.18, -0.8].map((f) =>
-            [-1.0, 1.0].map((z) => (
-              <Wheel key={`${f}${z}`} x={len * f} z={z} r={0.45} mat={tire} />
-            )),
-          )}
-        </>
-      )}
-
-      {shape === "motorcycle" && (
-        <>
-          <mesh position={[-len * 0.5, 0.75, 0]}>
-            <boxGeometry args={[len * 0.7, 0.35, 0.3]} />
-            {m(color)}
-          </mesh>
-          <mesh position={[-len * 0.55, 1.35, 0]}>
-            <boxGeometry args={[0.4, 0.9, 0.5]} />
-            {m("#2f7f79")}
-          </mesh>
-          <mesh position={[-len * 0.5, 2.0, 0]}>
-            <sphereGeometry args={[0.24, 14, 14]} />
-            {m("#f2b33d")}
-          </mesh>
-          <Wheel x={-0.3} z={0} r={0.36} w={0.16} mat={tire} />
-          <Wheel x={-len + 0.3} z={0} r={0.36} w={0.16} mat={tire} />
-        </>
-      )}
-    </group>
-  );
-}
 
 function Road({ surface }: { surface: SurfaceId }) {
   const s = SURFACES[surface];
@@ -467,6 +300,7 @@ function World(props: SceneProps) {
       <fog attach="fog" args={["#0e1116", 70, 230]} />
       <hemisphereLight args={["#bcd4ff", "#1a1f26", 1.1]} />
       <directionalLight position={[20, 30, 15]} intensity={1.8} />
+      <directionalLight position={[-12, 10, 22]} intensity={0.9} />
 
       <Road surface={surface} />
       <Barrier x={obstacleM} />
@@ -502,7 +336,7 @@ function World(props: SceneProps) {
       </group>
 
       <group ref={mainRef} position={[0, 0, MAIN_Z]}>
-        <Vehicle type={vehicle} color="#2f7f79" />
+        <Vehicle type={vehicle} color={VEHICLES[vehicle].color} />
       </group>
 
       {showGhost && surface !== "dry" && (

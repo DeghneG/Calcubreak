@@ -1,0 +1,592 @@
+"use client";
+
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { VEHICLES, type VehicleId } from "@/lib/physics";
+
+// Origin of each vehicle group is its front bumper; the body extends toward -x, y is up,
+// and z is across the vehicle. Bodies are extruded side profiles, so they have a real
+// silhouette (sloped hood and windshield, roofline, trunk) instead of stacked boxes.
+
+type Pt = [number, number];
+
+function extrude(points: Pt[], depth: number, bevel = 0.05): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  points.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    steps: 1,
+    bevelEnabled: bevel > 0,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelSegments: 2,
+  });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+type Mats = {
+  paint: React.ReactElement;
+  glass: React.ReactElement;
+  dark: React.ReactElement;
+  chrome: React.ReactElement;
+  tire: React.ReactElement;
+  rim: React.ReactElement;
+  red: React.ReactElement;
+  lamp: React.ReactElement;
+  white: React.ReactElement;
+  paintOf: (c: string) => React.ReactElement;
+};
+
+function Wheel({
+  x,
+  z,
+  r,
+  w,
+  mats,
+}: {
+  x: number;
+  z: number;
+  r: number;
+  w: number;
+  mats: Mats;
+}) {
+  return (
+    <group position={[x, r, z]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh>
+        <cylinderGeometry args={[r, r, w, 28]} />
+        {mats.tire}
+      </mesh>
+      <mesh>
+        <cylinderGeometry args={[r * 0.64, r * 0.64, w + 0.02, 24]} />
+        {mats.rim}
+      </mesh>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={i} rotation={[0, (i * Math.PI) / 5, 0]}>
+          <boxGeometry args={[r * 1.2, w + 0.035, 0.045]} />
+          {mats.rim}
+        </mesh>
+      ))}
+      <mesh>
+        <cylinderGeometry args={[r * 0.2, r * 0.2, w + 0.05, 12]} />
+        {mats.dark}
+      </mesh>
+    </group>
+  );
+}
+
+// Dark wheel-arch disc that sits in the body side so the tire appears to tuck inside.
+function WheelWell({ x, r, width, mats }: { x: number; r: number; width: number; mats: Mats }) {
+  return (
+    <mesh position={[x, r, 0]} rotation={[Math.PI / 2, 0, 0]}>
+      <cylinderGeometry args={[r + 0.07, r + 0.07, width + 0.02, 24]} />
+      {mats.dark}
+    </mesh>
+  );
+}
+
+function Mirrors({ x, y, half, mats }: { x: number; y: number; half: number; mats: Mats }) {
+  return (
+    <>
+      {[-1, 1].map((s) => (
+        <group key={s} position={[x, y, s * half]}>
+          <mesh position={[0, 0, s * 0.06]}>
+            <boxGeometry args={[0.1, 0.05, 0.12]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[0, 0.02, s * 0.15]}>
+            <boxGeometry args={[0.07, 0.14, 0.16]} />
+            {mats.paint}
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+
+function Sedan({ len, id, mats }: { len: number; id: VehicleId; mats: Mats }) {
+  const camry = id === "camry";
+  const W = camry ? 1.84 : 1.8;
+  const roofY = camry ? 1.42 : 1.45;
+  const { lower, cabin } = useMemo(
+    () => ({
+      lower: extrude(
+        [
+          [0, 0.34],
+          [0, 0.6],
+          [-0.2, 0.8],
+          [-1.3, 0.93],
+          [-len + 0.95, 0.97],
+          [-len + 0.25, 0.97],
+          [-len, 0.86],
+          [-len, 0.34],
+        ],
+        W - 0.1,
+        0.05,
+      ),
+      cabin: extrude(
+        [
+          [-1.25, 0.9],
+          [-2.05, roofY - 0.02],
+          [-len + 1.3, roofY - 0.02],
+          [-len + 0.7, 0.9],
+        ],
+        W - 0.28,
+        0.03,
+      ),
+    }),
+    [len, roofY, W],
+  );
+  useEffect(() => () => (lower.dispose(), cabin.dispose()), [lower, cabin]);
+  const roofLen = len - 1.3 - 2.05;
+  const wx = [-0.95, -(len - 0.95)];
+  const tx = W / 2 - 0.28;
+
+  return (
+    <>
+      <mesh geometry={lower}>{mats.paint}</mesh>
+      <mesh geometry={cabin}>{mats.glass}</mesh>
+      {/* roof panel and pillars */}
+      <mesh position={[-2.05 - roofLen / 2, roofY + 0.015, 0]}>
+        <boxGeometry args={[roofLen + 0.1, 0.05, W - 0.3]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-len * 0.5 - 0.1, (roofY + 0.92) / 2, 0]}>
+        <boxGeometry args={[0.09, roofY - 0.92, W - 0.26]} />
+        {mats.paint}
+      </mesh>
+      {/* underbody, bumpers, grille */}
+      <mesh position={[-len / 2, 0.3, 0]}>
+        <boxGeometry args={[len - 0.4, 0.12, W - 0.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.06, 0.42, 0]}>
+        <boxGeometry args={[0.2, 0.22, W - 0.08]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len + 0.06, 0.42, 0]}>
+        <boxGeometry args={[0.2, 0.22, W - 0.08]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.05, 0.62, 0]}>
+        <boxGeometry args={[0.06, 0.16, 0.75]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.07, 0.62, 0]}>
+        <boxGeometry args={[0.03, 0.03, 0.8]} />
+        {mats.chrome}
+      </mesh>
+      {/* lamps and plate */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-0.05, 0.74, s * tx * 0.95]}>
+            <boxGeometry args={[0.1, 0.1, 0.4]} />
+            {mats.lamp}
+          </mesh>
+          <mesh position={[-len - 0.02, 0.85, s * tx]}>
+            <boxGeometry args={[0.07, 0.12, 0.4]} />
+            {mats.red}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-len - 0.04, 0.6, 0]}>
+        <boxGeometry args={[0.02, 0.15, 0.42]} />
+        {mats.white}
+      </mesh>
+      <Mirrors x={-1.45} y={1.0} half={W / 2 - 0.02} mats={mats} />
+      {wx.map((x) => (
+        <WheelWell key={`w${x}`} x={x} r={0.33} width={W - 0.1} mats={mats} />
+      ))}
+      {wx.map((x) =>
+        [-1, 1].map((s) => (
+          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.12)} r={0.33} w={0.23} mats={mats} />
+        )),
+      )}
+    </>
+  );
+}
+
+function Pickup({ len, mats }: { len: number; mats: Mats }) {
+  const W = 1.9;
+  const cabEnd = 3.4;
+  const bedLen = len - cabEnd;
+  const { lower, cabin } = useMemo(
+    () => ({
+      lower: extrude(
+        [
+          [0, 0.5],
+          [0, 0.9],
+          [-0.3, 1.12],
+          [-1.5, 1.2],
+          [-cabEnd, 1.2],
+          [-cabEnd, 0.5],
+        ],
+        W - 0.1,
+        0.05,
+      ),
+      cabin: extrude(
+        [
+          [-1.45, 1.15],
+          [-2.15, 1.9],
+          [-3.2, 1.9],
+          [-cabEnd + 0.05, 1.15],
+        ],
+        W - 0.3,
+        0.03,
+      ),
+    }),
+    [],
+  );
+  useEffect(() => () => (lower.dispose(), cabin.dispose()), [lower, cabin]);
+  const wx = [-1.0, -(len - 1.05)];
+  const bedC = -(cabEnd + bedLen / 2);
+
+  return (
+    <>
+      <mesh geometry={lower}>{mats.paint}</mesh>
+      <mesh geometry={cabin}>{mats.glass}</mesh>
+      <mesh position={[-2.7, 1.92, 0]}>
+        <boxGeometry args={[1.15, 0.06, W - 0.32]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-2.65, 1.55, 0]}>
+        <boxGeometry args={[0.09, 0.75, W - 0.26]} />
+        {mats.paint}
+      </mesh>
+      {/* chassis, tray floor with liner, walls, tailgate */}
+      <mesh position={[-len / 2, 0.55, 0]}>
+        <boxGeometry args={[len - 0.5, 0.18, W - 0.5]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[bedC, 0.9, 0]}>
+        <boxGeometry args={[bedLen, 0.14, W - 0.1]} />
+        {mats.dark}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[bedC, 1.22, s * (W / 2 - 0.09)]}>
+          <boxGeometry args={[bedLen, 0.5, 0.09]} />
+          {mats.paint}
+        </mesh>
+      ))}
+      <mesh position={[-cabEnd - 0.05, 1.22, 0]}>
+        <boxGeometry args={[0.09, 0.5, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-len + 0.04, 1.2, 0]}>
+        <boxGeometry args={[0.09, 0.46, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      {/* bumpers, grille */}
+      <mesh position={[-0.08, 0.55, 0]}>
+        <boxGeometry args={[0.24, 0.3, W - 0.04]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len + 0.08, 0.6, 0]}>
+        <boxGeometry args={[0.22, 0.22, W - 0.04]} />
+        {mats.chrome}
+      </mesh>
+      <mesh position={[-0.04, 0.92, 0]}>
+        <boxGeometry args={[0.07, 0.3, 0.95]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.07, 0.95, 0]}>
+        <boxGeometry args={[0.03, 0.05, 1.0]} />
+        {mats.chrome}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-0.04, 0.98, s * 0.82]}>
+            <boxGeometry args={[0.1, 0.14, 0.34]} />
+            {mats.lamp}
+          </mesh>
+          <mesh position={[-len - 0.01, 1.2, s * (W / 2 - 0.1)]}>
+            <boxGeometry args={[0.06, 0.3, 0.12]} />
+            {mats.red}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-len - 0.02, 0.62, 0]}>
+        <boxGeometry args={[0.02, 0.15, 0.42]} />
+        {mats.white}
+      </mesh>
+      <Mirrors x={-1.6} y={1.35} half={W / 2 - 0.05} mats={mats} />
+      {wx.map((x) => (
+        <WheelWell key={`w${x}`} x={x} r={0.42} width={W - 0.1} mats={mats} />
+      ))}
+      {wx.map((x) =>
+        [-1, 1].map((s) => (
+          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.12)} r={0.42} w={0.28} mats={mats} />
+        )),
+      )}
+    </>
+  );
+}
+
+function Jeepney({ len, mats }: { len: number; mats: Mats }) {
+  const W = 2.0;
+  const cabinLen = len - 1.7;
+  const cabinC = -(1.7 + cabinLen / 2);
+  const hood = useMemo(
+    () =>
+      extrude(
+        [
+          [0, 0.45],
+          [0, 0.95],
+          [-0.3, 1.18],
+          [-1.72, 1.26],
+          [-1.72, 0.45],
+        ],
+        W - 0.1,
+        0.05,
+      ),
+    [],
+  );
+  useEffect(() => () => hood.dispose(), [hood]);
+  const pillars = Array.from({ length: 6 }, (_, i) => -(1.9 + (i * (cabinLen - 0.4)) / 5));
+  const wx = [-1.15, -(len - 1.5)];
+
+  return (
+    <>
+      <mesh geometry={hood}>{mats.paint}</mesh>
+      {/* passenger body: lower panel, window band, roof */}
+      <mesh position={[cabinC, 1.0, 0]}>
+        <boxGeometry args={[cabinLen, 0.9, W]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[cabinC, 1.75, 0]}>
+        <boxGeometry args={[cabinLen - 0.1, 0.62, W - 0.06]} />
+        {mats.glass}
+      </mesh>
+      {pillars.map((x) => (
+        <mesh key={x} position={[x, 1.75, 0]}>
+          <boxGeometry args={[0.09, 0.64, W + 0.02]} />
+          {mats.paint}
+        </mesh>
+      ))}
+      <mesh position={[cabinC, 2.12, 0]}>
+        <boxGeometry args={[cabinLen + 0.05, 0.12, W + 0.12]} />
+        {mats.paintOf("#c8452d")}
+      </mesh>
+      {/* roof rack rails */}
+      {[-0.8, 0.8].map((z) => (
+        <mesh key={z} position={[cabinC, 2.26, z]}>
+          <boxGeometry args={[cabinLen - 0.3, 0.05, 0.05]} />
+          {mats.chrome}
+        </mesh>
+      ))}
+      {/* stripes */}
+      <mesh position={[cabinC, 0.78, 0]}>
+        <boxGeometry args={[cabinLen + 0.02, 0.14, W + 0.02]} />
+        {mats.paintOf("#f2b33d")}
+      </mesh>
+      <mesh position={[cabinC, 1.3, 0]}>
+        <boxGeometry args={[cabinLen + 0.02, 0.05, W + 0.02]} />
+        {mats.paintOf("#f2b33d")}
+      </mesh>
+      {/* windshield */}
+      <mesh position={[-1.74, 1.78, 0]}>
+        <boxGeometry args={[0.07, 0.66, W - 0.2]} />
+        {mats.glass}
+      </mesh>
+      {/* front: grille, chrome bumper, lamps */}
+      <mesh position={[-0.05, 0.82, 0]}>
+        <boxGeometry args={[0.07, 0.34, 0.95]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.08, 0.82, 0]}>
+        <boxGeometry args={[0.03, 0.06, 1.0]} />
+        {mats.chrome}
+      </mesh>
+      <mesh position={[-0.06, 0.5, 0]}>
+        <boxGeometry args={[0.22, 0.2, W + 0.05]} />
+        {mats.chrome}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-0.06, 0.95, s * 0.75]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.13, 0.13, 0.08, 16]} />
+            {mats.lamp}
+          </mesh>
+          <mesh position={[-len - 0.02, 0.95, s * (W / 2 - 0.15)]}>
+            <boxGeometry args={[0.06, 0.2, 0.18]} />
+            {mats.red}
+          </mesh>
+        </group>
+      ))}
+      {/* rear step and bumper */}
+      <mesh position={[-len - 0.1, 0.42, 0]}>
+        <boxGeometry args={[0.32, 0.1, W - 0.2]} />
+        {mats.chrome}
+      </mesh>
+      <mesh position={[-len / 2, 0.38, 0]}>
+        <boxGeometry args={[len - 0.5, 0.14, W - 0.5]} />
+        {mats.dark}
+      </mesh>
+      <Mirrors x={-1.75} y={1.55} half={W / 2 + 0.02} mats={mats} />
+      {wx.map((x) => (
+        <WheelWell key={`w${x}`} x={x} r={0.45} width={W - 0.06} mats={mats} />
+      ))}
+      {wx.map((x) =>
+        [-1, 1].map((s) => (
+          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.1)} r={0.45} w={0.3} mats={mats} />
+        )),
+      )}
+    </>
+  );
+}
+
+function Motorcycle({ len, color, mats }: { len: number; color: string; mats: Mats }) {
+  const fx = -0.42; // front axle
+  const rx = -(len - 0.42); // rear axle
+  const r = 0.32;
+  const jacket = mats.paintOf("#2f7f79");
+  return (
+    <>
+      {/* wheels with thin tires */}
+      <Wheel x={fx} z={0} r={r} w={0.14} mats={mats} />
+      <Wheel x={rx} z={0} r={r} w={0.2} mats={mats} />
+      {/* fenders */}
+      <mesh position={[fx, 0.72, 0]}>
+        <boxGeometry args={[0.5, 0.04, 0.17]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[rx - 0.05, 0.7, 0]}>
+        <boxGeometry args={[0.6, 0.04, 0.22]} />
+        {mats.paint}
+      </mesh>
+      {/* fork, bars, headlight */}
+      {[-0.1, 0.1].map((z) => (
+        <mesh key={z} position={[fx + 0.1, 0.72, z]} rotation={[0, 0, 0.32]}>
+          <boxGeometry args={[0.05, 0.85, 0.05]} />
+          {mats.chrome}
+        </mesh>
+      ))}
+      <mesh position={[fx + 0.28, 1.15, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.022, 0.022, 0.74, 8]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[fx + 0.28, 1.04, 0]}>
+        <sphereGeometry args={[0.14, 14, 12]} />
+        {mats.lamp}
+      </mesh>
+      {/* frame, engine, tank, seat, tail */}
+      <mesh position={[-0.95, 0.5, 0]}>
+        <boxGeometry args={[0.5, 0.4, 0.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.82, 0.95, 0]}>
+        <boxGeometry args={[0.6, 0.27, 0.32]} />
+        {mats.paintOf(color)}
+      </mesh>
+      <mesh position={[-1.3, 0.9, 0]}>
+        <boxGeometry args={[0.6, 0.1, 0.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len + 0.28, 0.98, 0]} rotation={[0, 0, 0.18]}>
+        <boxGeometry args={[0.5, 0.14, 0.22]} />
+        {mats.paintOf(color)}
+      </mesh>
+      <mesh position={[-len + 0.0, 0.95, 0]}>
+        <boxGeometry args={[0.05, 0.1, 0.18]} />
+        {mats.red}
+      </mesh>
+      <mesh position={[rx + 0.45, 0.45, 0]}>
+        <boxGeometry args={[0.8, 0.06, 0.1]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-1.25, 0.38, 0.2]} rotation={[0, 0, 0.05]}>
+        <cylinderGeometry args={[0.055, 0.07, 0.95, 12]} />
+        {mats.chrome}
+      </mesh>
+      {/* rider */}
+      <mesh position={[-1.05, 1.42, 0]} rotation={[0, 0, -0.35]}>
+        <boxGeometry args={[0.3, 0.62, 0.4]} />
+        {jacket}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-0.7, 1.28, s * 0.25]} rotation={[0, 0, -0.18]}>
+            <boxGeometry args={[0.55, 0.1, 0.1]} />
+            {jacket}
+          </mesh>
+          <mesh position={[-0.98, 0.9, s * 0.2]} rotation={[0, 0, 0.45]}>
+            <boxGeometry args={[0.6, 0.15, 0.15]} />
+            {mats.paintOf("#1c2733")}
+          </mesh>
+          <mesh position={[-0.75, 0.48, s * 0.2]} rotation={[0, 0, -0.1]}>
+            <boxGeometry args={[0.15, 0.5, 0.15]} />
+            {mats.paintOf("#1c2733")}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-0.9, 1.93, 0]}>
+        <sphereGeometry args={[0.22, 16, 14]} />
+        {mats.paintOf("#f2b33d")}
+      </mesh>
+      <mesh position={[-0.76, 1.93, 0]}>
+        <boxGeometry args={[0.1, 0.1, 0.3]} />
+        {mats.glass}
+      </mesh>
+    </>
+  );
+}
+
+export function Vehicle({
+  type,
+  color,
+  opacity = 1,
+}: {
+  type: VehicleId;
+  color: string;
+  opacity?: number;
+}) {
+  const { lengthM: len, shape } = VEHICLES[type];
+  const t = opacity < 1;
+  const base = { transparent: t, opacity } as const;
+
+  const mats = useMemo<Mats>(() => {
+    const paintOf = (c: string) => (
+      <meshPhysicalMaterial
+        color={c}
+        metalness={0.05}
+        roughness={0.42}
+        clearcoat={1}
+        clearcoatRoughness={0.15}
+        {...base}
+      />
+    );
+    const plain = (c: string, roughness = 0.7, metalness = 0.1) => (
+      <meshStandardMaterial color={c} roughness={roughness} metalness={metalness} {...base} />
+    );
+    return {
+      paint: paintOf(color),
+      paintOf,
+      glass: (
+        <meshStandardMaterial color="#1c2a3a" roughness={0.1} metalness={0.3} {...base} />
+      ),
+      dark: plain("#121416", 0.85),
+      chrome: plain("#b9c0c8", 0.3, 0.7),
+      tire: plain("#0e0f11", 0.95, 0),
+      rim: plain("#9ea6af", 0.35, 0.7),
+      red: <meshBasicMaterial color="#ff2a2a" {...base} />,
+      lamp: <meshBasicMaterial color="#fff3cf" {...base} />,
+      white: plain("#f2f2f2", 0.6),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [color, t, opacity]);
+
+  return (
+    <group>
+      {/* soft contact shadow */}
+      <mesh position={[-len / 2, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[len + 0.6, shape === "motorcycle" ? 0.9 : 2.4]} />
+        <meshBasicMaterial color="#000" transparent opacity={0.3 * opacity} />
+      </mesh>
+      {shape === "sedan" && <Sedan len={len} id={type} mats={mats} />}
+      {shape === "pickup" && <Pickup len={len} mats={mats} />}
+      {shape === "jeepney" && <Jeepney len={len} mats={mats} />}
+      {shape === "motorcycle" && <Motorcycle len={len} color={color} mats={mats} />}
+    </group>
+  );
+}

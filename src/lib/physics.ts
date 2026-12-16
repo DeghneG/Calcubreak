@@ -27,13 +27,14 @@ export const VEHICLES: Record<
     lengthM: number;
     massKg: number;
     maxPayloadKg: number;
+    color: string; // paint colour in the 3D scene
   }
 > = {
-  jeepney: { label: "Jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 2000 },
-  corolla: { label: "Toyota Corolla", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450 },
-  camry: { label: "Toyota Camry", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450 },
-  hilux: { label: "Toyota Hilux", shape: "pickup", lengthM: 5.3, massKg: 2000, maxPayloadKg: 1000 },
-  motorcycle: { label: "Motorcycle", shape: "motorcycle", lengthM: 2, massKg: 160, maxPayloadKg: 150 },
+  jeepney: { label: "Jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 2000, color: "#2f7f79" },
+  corolla: { label: "Toyota Corolla", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450, color: "#e1e5ea" },
+  camry: { label: "Toyota Camry", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450, color: "#9b2335" },
+  hilux: { label: "Toyota Hilux", shape: "pickup", lengthM: 5.3, massKg: 2000, maxPayloadKg: 1000, color: "#5d6671" },
+  motorcycle: { label: "Motorcycle", shape: "motorcycle", lengthM: 2, massKg: 160, maxPayloadKg: 150, color: "#c8452d" },
 };
 
 // Mass does not appear in v^2 / (2 * mu * g): tire grip scales with weight, so it cancels.
