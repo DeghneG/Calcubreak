@@ -44,7 +44,7 @@ export const VEHICLES: Record<
   jeepney: { label: "Traditional jeepney", category: "jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 1400, color: "#2f7f79" },
   modernJeepney: { label: "Modern jeepney", category: "jeepney", shape: "jeepney", lengthM: 7.6, massKg: 3500, maxPayloadKg: 1800, color: "#2b5fa8" },
   vios: { label: "Toyota Vios", category: "car", shape: "sedan", lengthM: 4.4, massKg: 1100, maxPayloadKg: 400, color: "#3b6aa0" },
-  corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450, color: "#e1e5ea" },
+  corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.63, massKg: 1300, maxPayloadKg: 450, color: "#aeb7bf" },
   camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450, color: "#9b2335" },
   hilux: { label: "Toyota Hilux", category: "pickup", shape: "pickup", lengthM: 5.3, massKg: 2000, maxPayloadKg: 1000, color: "#5d6671" },
   tundra: { label: "Toyota Tundra", category: "pickup", shape: "pickup", lengthM: 5.9, massKg: 2600, maxPayloadKg: 800, color: "#1f3a2e" },

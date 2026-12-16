@@ -12,6 +12,8 @@ import type { Phase } from "./Scene";
 type Props = {
   shape: VehicleShape;
   color: string;
+  /** Toyota Corolla Altis Hybrid: grey headliner, digital cluster, floating screen. */
+  corolla?: boolean;
   phase: Phase;
   crash: boolean;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -237,6 +239,182 @@ function CarDash({ color, pickup, braking, reacting }: { color: string; pickup: 
   );
 }
 
+
+// --- Toyota Corolla Altis Hybrid ---------------------------------------------------------
+// Modelled on the real cabin: charcoal soft-touch dash with a silver trim line, a 7-inch
+// digital cluster, a floating 9-inch screen, slim vents and a flat-bottom leather wheel.
+
+function CorollaDash({ color, braking, reacting }: { color: string; braking: boolean; reacting: boolean }) {
+  const hoodTop = 128;
+  const hood = `M 90 190 C 280 ${hoodTop + 14} 450 ${hoodTop} 600 ${hoodTop} C 750 ${hoodTop} 920 ${hoodTop + 14} 1110 190 Z`;
+  const topCurve = "M 0 196 C 160 176 330 180 410 182 L 790 182 C 870 180 1040 176 1200 196";
+  return (
+    <svg viewBox="0 0 1200 400" className="absolute inset-0 h-full w-full" aria-hidden>
+      <defs>
+        <linearGradient id="cHoodShade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.42" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="0.05" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.55" />
+        </linearGradient>
+        <linearGradient id="cDash" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2a2c30" />
+          <stop offset="0.3" stopColor="#1b1d20" />
+          <stop offset="1" stopColor="#0c0d0f" />
+        </linearGradient>
+        <linearGradient id="cPad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2a2c31" />
+          <stop offset="1" stopColor="#141518" />
+        </linearGradient>
+        <linearGradient id="cTft" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#06141c" />
+          <stop offset="1" stopColor="#020a0e" />
+        </linearGradient>
+        <linearGradient id="cScreen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#0c2748" />
+          <stop offset="0.6" stopColor="#06182e" />
+          <stop offset="1" stopColor="#04101f" />
+        </linearGradient>
+        <linearGradient id="cDoor" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#0a0b0c" />
+          <stop offset="1" stopColor="#1d1f23" />
+        </linearGradient>
+        <linearGradient id="cSilver" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#8d949b" />
+          <stop offset="0.5" stopColor="#e4e8eb" />
+          <stop offset="1" stopColor="#8d949b" />
+        </linearGradient>
+      </defs>
+
+      {/* hood in the car's paint */}
+      <path d={hood} fill={color} />
+      <path d={hood} fill="url(#cHoodShade)" />
+      <path d={`M 150 ${hoodTop + 8} C 330 ${hoodTop - 6} 480 ${hoodTop - 10} 600 ${hoodTop - 10}`} fill="none" stroke="#fff" strokeOpacity="0.3" strokeWidth="3" strokeLinecap="round" />
+      <path d="M 130 176 L 1070 176 L 1100 192 L 100 192 Z" fill="#050506" />
+
+      {/* mirrors: body colour shell around the glass */}
+      {[0, 1].map((i) => (
+        <g key={i} transform={i ? "translate(1152 0) scale(-1 1)" : "translate(48 0)"}>
+          <path d="M 18 156 Q 18 124 66 120 L 118 132 L 116 176 L 28 180 Z" fill="#17191c" />
+          <path d="M 18 156 Q 18 124 66 120 L 118 132 L 116 176 L 28 180 Z" fill="url(#cHoodShade)" />
+          <path d="M 38 152 L 106 147 L 104 170 L 42 172 Z" fill="#7d8fa2" />
+          <path d="M 38 152 L 106 147 L 104 158 L 40 162 Z" fill="#fff" fillOpacity="0.25" />
+        </g>
+      ))}
+
+      {/* dashboard: soft-touch top, leather pad below, silver trim line */}
+      <path d={`${topCurve} L 1200 400 L 0 400 Z`} fill="url(#cDash)" />
+      <path d={topCurve} fill="none" stroke="#fff" strokeOpacity="0.14" strokeWidth="2" />
+      <path d="M 0 232 C 200 214 360 222 440 224 L 760 224 C 880 222 1030 214 1200 236 L 1200 400 L 0 400 Z" fill="url(#cPad)" opacity="0.9" />
+      <path d="M 0 232 C 200 214 360 222 440 224 L 760 224 C 880 222 1030 214 1200 236" fill="none" stroke="#ffc878" strokeOpacity="0.22" strokeWidth="1.4" strokeDasharray="6 5" transform="translate(0 7)" />
+      {/* the long silver accent that runs across the dash */}
+      <path d="M 120 246 C 280 234 400 240 440 242 L 780 242 C 940 240 1060 232 1160 250" fill="none" stroke="url(#cSilver)" strokeWidth="3" strokeLinecap="round" />
+
+      {/* digital cluster */}
+      <path d="M 392 272 L 392 198 Q 392 160 436 160 L 764 160 Q 808 160 808 198 L 808 272 Z" fill="#08090b" stroke="#000" strokeWidth="2" />
+      <rect x="404" y="172" width="392" height="92" rx="26" fill="url(#cTft)" stroke="#23282d" strokeWidth="2" />
+      {/* left: hybrid power meter */}
+      <path d="M 452 244 A 52 52 0 0 1 452 192" fill="none" stroke="#1a2a33" strokeWidth="9" strokeLinecap="round" />
+      <path d="M 452 244 A 52 52 0 0 1 452 192" fill="none" stroke="#3fe08a" strokeWidth="9" strokeLinecap="round" strokeDasharray="30 200" opacity="0.9" />
+      <text x="470" y="198" fontSize="10" fill="#7fd6ff" style={{ fontFamily: "var(--font-digits)" }}>PWR</text>
+      <text x="470" y="248" fontSize="10" fill="#3fe08a" style={{ fontFamily: "var(--font-digits)" }}>ECO</text>
+      {/* right: fuel and battery bars */}
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <rect key={i} x={716 + i * 9} y={208} width="6" height="14" rx="1.5" fill={i < 5 ? "#47c6ff" : "#1c2d37"} />
+      ))}
+      <text x="716" y="238" fontSize="9" fill="#8d96a0" style={{ fontFamily: "var(--font-digits)" }}>HV BATT</text>
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <rect key={i} x={716 + i * 9} y={180} width="6" height="9" rx="1.5" fill={i < 4 ? "#ffb12b" : "#2a2418"} />
+      ))}
+      {/* speed ring around the live digits: fills with --spd */}
+      <circle cx="600" cy="218" r="40" fill="none" stroke="#14232c" strokeWidth="6" />
+      <circle
+        cx="600"
+        cy="218"
+        r="40"
+        fill="none"
+        stroke="#47c6ff"
+        strokeWidth="6"
+        strokeLinecap="round"
+        pathLength={150}
+        style={{
+          strokeDasharray: "150 150",
+          strokeDashoffset: "calc(150px - var(--spd) * 1px)",
+          transform: "rotate(135deg)",
+          transformOrigin: "600px 218px",
+          transition: "stroke-dashoffset 0.25s linear",
+          filter: "drop-shadow(0 0 4px #47c6ff)",
+          clipPath: "inset(0)",
+        }}
+      />
+      <text x="600" y="248" fontSize="9" fill="#8d96a0" textAnchor="middle" style={{ fontFamily: "var(--font-digits)" }}>km/h</text>
+      {/* warning lights */}
+      <circle cx="534" cy="182" r="4.5" fill={braking ? "#ff3b2a" : "#3a0f0c"} style={braking ? { filter: "drop-shadow(0 0 5px #ff3b2a)" } : undefined} />
+      <path d="M 660 184 L 666 173 L 672 184 Z" fill={reacting ? "#ffb12b" : "#3a2a08"} style={reacting ? { filter: "drop-shadow(0 0 5px #ffb12b)" } : undefined} />
+      <circle cx="552" cy="182" r="4.5" fill="#0d3b22" />
+
+      {/* slim vents */}
+      {[[96, 222, 120], [984, 224, 120]].map(([x, y, w]) => (
+        <g key={x}>
+          <rect x={x} y={y} width={w} height="22" rx="10" fill="#06070a" stroke="url(#cSilver)" strokeWidth="1.6" />
+          {[0, 1, 2].map((k) => (
+            <line key={k} x1={x + 10} x2={x + w - 10} y1={y + 6 + k * 5} y2={y + 6 + k * 5} stroke="#1f2328" strokeWidth="2" strokeLinecap="round" />
+          ))}
+        </g>
+      ))}
+
+      {/* floating 9-inch screen */}
+      <rect x="814" y="186" width="166" height="92" rx="8" fill="#050607" stroke="#000" strokeWidth="2" />
+      <rect x="820" y="192" width="154" height="80" rx="5" fill="url(#cScreen)" />
+      <circle cx="882" cy="262" r="40" fill="#3b86d6" opacity="0.12" />
+      <text x="826" y="203" fontSize="7" fill="#9fc4ee" style={{ fontFamily: "var(--font-digits)" }}>08:57</text>
+      <rect x="946" y="196" width="22" height="3" rx="1.5" fill="#6aa2dd" opacity="0.7" />
+      <rect x="824" y="214" width="62" height="52" rx="3" fill="none" stroke="#6aa2dd" strokeOpacity="0.45" />
+      <rect x="908" y="214" width="62" height="52" rx="3" fill="none" stroke="#6aa2dd" strokeOpacity="0.25" />
+
+      {/* centre stack: slit vents, hazard, climate panel */}
+      {[836, 912].map((x) => (
+        <rect key={x} x={x} y="286" width="52" height="6" rx="3" fill="#050607" stroke="#2c3036" />
+      ))}
+      <path d="M 884 308 L 907 308 L 895.5 294 Z" fill="#0a0a0c" stroke="#ff4b3a" strokeWidth="2.6" strokeLinejoin="round" transform="translate(-6 0)" />
+      <rect x="822" y="318" width="156" height="34" rx="6" fill="#08090b" stroke="url(#cSilver)" strokeWidth="1.6" />
+      <text x="900" y="341" fontSize="15" fill="#ff5a3d" textAnchor="middle" style={{ fontFamily: "var(--font-digits)" }}>20.0</text>
+      {[838, 962].map((cx) => (
+        <g key={cx}>
+          <circle cx={cx} cy={335} r={11} fill="#0b0c0e" stroke="#9aa2a9" strokeWidth="1.6" />
+          <line x1={cx} y1={335} x2={cx + 4} y2={327} stroke="#d5dbe1" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+      ))}
+
+      {/* door panels with the silver swoosh and grab handle */}
+      <path d="M 0 400 L 0 232 L 96 262 L 176 400 Z" fill="url(#cDoor)" stroke="#000" strokeWidth="2" />
+      <path d="M 1200 400 L 1200 232 L 1104 262 L 1024 400 Z" fill="url(#cDoor)" stroke="#000" strokeWidth="2" />
+      <path d="M 8 262 C 62 300 112 350 146 400" fill="none" stroke="url(#cSilver)" strokeWidth="3.4" strokeLinecap="round" />
+      <path d="M 1192 262 C 1138 300 1088 350 1054 400" fill="none" stroke="url(#cSilver)" strokeWidth="3.4" strokeLinecap="round" />
+      <path d="M 18 322 L 86 344 L 84 358 L 16 338 Z" fill="#0a0a0b" stroke="#6d757c" strokeWidth="1.4" />
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x={26 + i * 20} y={372 + i * 4} width="13" height="7" rx="2" fill="#2a2d33" />
+      ))}
+
+      {/* steering wheel: flat-bottom leather rim, hub with emblem, thumb pads on the spokes */}
+      <ellipse cx="600" cy="440" rx="212" ry="152" fill="none" stroke="#0b0c0d" strokeWidth="36" />
+      <ellipse cx="600" cy="440" rx="212" ry="152" fill="none" stroke="#fff" strokeOpacity="0.1" strokeWidth="3" transform="translate(0 -13)" />
+      <ellipse cx="600" cy="440" rx="212" ry="152" fill="none" stroke="#cfd4d8" strokeOpacity="0.35" strokeWidth="1.2" strokeDasharray="5 6" />
+      <path d="M 392 398 L 478 386 L 500 400 L 392 400 Z" fill="#101113" />
+      <path d="M 808 398 L 722 386 L 700 400 L 808 400 Z" fill="#101113" />
+      {[[440, 392], [486, 392]].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r="6" fill="#1c1f23" stroke="#7b838a" strokeWidth="1.2" />
+      ))}
+      {[[760, 392], [714, 392]].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r="6" fill="#1c1f23" stroke="#7b838a" strokeWidth="1.2" />
+      ))}
+      <path d="M 520 400 Q 548 366 600 364 Q 652 366 680 400 Z" fill="#141518" stroke="url(#cSilver)" strokeWidth="2" />
+      <ellipse cx="600" cy="389" rx="24" ry="14" fill="none" stroke="#d6dce1" strokeWidth="2.4" />
+      <ellipse cx="600" cy="389" rx="10" ry="14" fill="none" stroke="#d6dce1" strokeWidth="2" />
+      <ellipse cx="600" cy="387" rx="14" ry="6" fill="none" stroke="#d6dce1" strokeWidth="2" />
+    </svg>
+  );
+}
+
 // --- Jeepney -----------------------------------------------------------------------
 
 function JeepneyDash({ color, braking, reacting }: { color: string; braking: boolean; reacting: boolean }) {
@@ -384,17 +562,17 @@ function BikeCockpit({ color, braking, reacting }: { color: string; braking: boo
 
 // --- Cabin furniture: roof, pillars, mirror (cars and jeepney) ------------------------
 
-function Cabin({ shape, phase, crash }: { shape: VehicleShape; phase: Phase; crash: boolean }) {
+function Cabin({ shape, phase, crash, light }: { shape: VehicleShape; phase: Phase; crash: boolean; light?: boolean }) {
   const swing = phase === "done" && crash ? -38 : phase === "braking" ? -24 : phase === "done" ? -4 : null;
   return (
     <>
-      <div className="absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b from-black to-[#0b0c0e]" />
+      <div className={`absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b ${light ? "from-[#d9d9d4] to-[#a8a8a3]" : "from-black to-[#0b0c0e]"}`} />
       <div
-        className="absolute inset-y-0 left-0 w-[16%] bg-gradient-to-r from-black to-[#0f1114]"
+        className={`absolute inset-y-0 left-0 w-[16%] bg-gradient-to-r ${light ? "from-[#c4c4bf] to-[#6e6f70]" : "from-black to-[#0f1114]"}`}
         style={{ clipPath: "polygon(0 0, 55% 0, 100% 100%, 0 100%)" }}
       />
       <div
-        className="absolute inset-y-0 right-0 w-[16%] bg-gradient-to-l from-black to-[#0f1114]"
+        className={`absolute inset-y-0 right-0 w-[16%] bg-gradient-to-l ${light ? "from-[#c4c4bf] to-[#6e6f70]" : "from-black to-[#0f1114]"}`}
         style={{ clipPath: "polygon(45% 0, 100% 0, 100% 100%, 0 100%)" }}
       />
       {/* rear-view mirror: reflective glass in a dark housing */}
@@ -427,7 +605,7 @@ function Cabin({ shape, phase, crash }: { shape: VehicleShape; phase: Phase; cra
   );
 }
 
-export default function DriverInterior({ shape, color, phase, crash, speedoRef, gapHudRef }: Props) {
+export default function DriverInterior({ shape, color, corolla, phase, crash, speedoRef, gapHudRef }: Props) {
   const bike = shape === "motorcycle";
   const jeep = shape === "jeepney";
   const braking = phase === "braking" || (phase === "done" && crash);
@@ -442,7 +620,7 @@ export default function DriverInterior({ shape, color, phase, crash, speedoRef, 
 
   return (
     <div className="absolute inset-0" style={{ containerType: "size" }} aria-hidden>
-      {!bike && <Cabin shape={shape} phase={phase} crash={crash} />}
+      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={corolla} />}
 
       {/* fills the dash colour out to the edges when the view is wider than the stage */}
       {!bike && (
@@ -460,6 +638,8 @@ export default function DriverInterior({ shape, color, phase, crash, speedoRef, 
           <BikeCockpit color={color} braking={braking} reacting={reacting} />
         ) : jeep ? (
           <JeepneyDash color={color} braking={braking} reacting={reacting} />
+        ) : corolla ? (
+          <CorollaDash color={color} braking={braking} reacting={reacting} />
         ) : (
           <CarDash color={color} pickup={shape === "pickup"} braking={braking} reacting={reacting} />
         )}
@@ -469,8 +649,9 @@ export default function DriverInterior({ shape, color, phase, crash, speedoRef, 
           className="spd-digits glow-amber absolute -translate-x-1/2 font-bold leading-none"
           style={{
             left: X(600),
-            top: Y(bike ? 250 : jeep ? 226 : 240),
-            fontSize: fs(bike ? 0.021 : 0.018),
+            top: Y(bike ? 250 : jeep ? 226 : corolla ? 206 : 240),
+            fontSize: fs(bike ? 0.021 : corolla ? 0.024 : 0.018),
+            ...(corolla ? { color: "#d8f1ff", textShadow: "0 0 8px rgba(71,198,255,0.7)" } : {}),
           }}
         />
 

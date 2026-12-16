@@ -45,6 +45,8 @@ type Mats = {
   red: React.ReactElement;
   lamp: React.ReactElement;
   white: React.ReactElement;
+  blue: React.ReactElement;
+  base: { transparent: boolean; opacity: number };
   paintOf: (c: string) => React.ReactElement;
 };
 
@@ -57,12 +59,14 @@ function Wheel({
   r,
   w,
   mats,
+  alloy = false,
 }: {
   x: number;
   z: number;
   r: number;
   w: number;
   mats: Mats;
+  alloy?: boolean;
 }) {
   const rig = useContext(RigContext);
   const spin = useRef<THREE.Group>(null);
@@ -79,14 +83,38 @@ function Wheel({
         </mesh>
         <mesh>
           <cylinderGeometry args={[r * 0.64, r * 0.64, w + 0.02, 24]} />
-          {mats.rim}
+          {alloy ? mats.dark : mats.rim}
         </mesh>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <mesh key={i} rotation={[0, (i * Math.PI) / 5, 0]}>
-            <boxGeometry args={[r * 1.2, w + 0.035, 0.045]} />
-            {mats.rim}
-          </mesh>
-        ))}
+        {alloy ? (
+          <>
+            {/* machined split-spoke alloy: ten spokes in pairs, a bright lip and a centre cap */}
+            {[0, 1, 2, 3, 4].flatMap((i) =>
+              [-0.11, 0.11].map((d) => (
+                <mesh key={`${i}${d}`} rotation={[0, (i * Math.PI) / 5 + d, 0]}>
+                  <boxGeometry args={[r * 1.2, w + 0.04, 0.034]} />
+                  {mats.rim}
+                </mesh>
+              )),
+            )}
+            {[-1, 1].map((sd) => (
+              <mesh key={sd} position={[0, sd * (w / 2 + 0.005), 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[r * 0.64, 0.022, 8, 32]} />
+                {mats.chrome}
+              </mesh>
+            ))}
+            <mesh>
+              <cylinderGeometry args={[r * 0.15, r * 0.15, w + 0.06, 14]} />
+              {mats.chrome}
+            </mesh>
+          </>
+        ) : (
+          [0, 1, 2, 3, 4].map((i) => (
+            <mesh key={i} rotation={[0, (i * Math.PI) / 5, 0]}>
+              <boxGeometry args={[r * 1.2, w + 0.035, 0.045]} />
+              {mats.rim}
+            </mesh>
+          ))
+        )}
         <mesh>
           <cylinderGeometry args={[r * 0.2, r * 0.2, w + 0.05, 12]} />
           {mats.dark}
@@ -226,6 +254,280 @@ function Sedan({ len, id, mats }: { len: number; id: VehicleId; mats: Mats }) {
       {wx.map((x) =>
         [-1, 1].map((s) => (
           <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.12)} r={0.33} w={0.23} mats={mats} />
+        )),
+      )}
+    </>
+  );
+}
+
+// Toyota Corolla Altis Hybrid, built from photographs: long 2.7 m wheelbase, low coupe-like
+// roofline with a black B-pillar, slim blade headlamps with a blue accent line, a wide
+// honeycomb lower grille framed by chrome "C" surrounds, and split-spoke machined alloys.
+
+function Strip({ a, b, z, t = 0.04, d = 0.04, children }: { a: Pt; b: Pt; z: number; t?: number; d?: number; children: React.ReactNode }) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return (
+    <mesh position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z]} rotation={[0, 0, ang]}>
+      <boxGeometry args={[len, t, d]} />
+      {children}
+    </mesh>
+  );
+}
+
+function Corolla({ len, mats }: { len: number; mats: Mats }) {
+  const W = 1.78;
+  const { lower, glass, roof, grille, grilleTex, plateTex } = useMemo(() => {
+    const lowerG = extrude(
+      [
+        [0, 0.34],
+        [0, 0.62],
+        [-0.1, 0.78],
+        [-0.55, 0.91],
+        [-1.2, 1.04],
+        [-2.6, 1.07],
+        [-len + 0.5, 1.08],
+        [-len + 0.12, 1.0],
+        [-len, 0.9],
+        [-len, 0.5],
+        [-len + 0.1, 0.36],
+        [-len + 0.5, 0.28],
+        [-0.6, 0.28],
+        [-0.05, 0.34],
+      ],
+      W - 0.1,
+      0.05,
+    );
+    const glassG = extrude(
+      [
+        [-1.15, 1.04],
+        [-1.75, 1.42],
+        [-2.4, 1.465],
+        [-3.1, 1.42],
+        [-3.7, 1.27],
+        [-len + 0.5, 1.09],
+        [-len + 0.5, 1.04],
+      ],
+      W - 0.3,
+      0.03,
+    );
+    const roofG = extrude(
+      [
+        [-1.75, 1.435],
+        [-2.4, 1.48],
+        [-3.1, 1.435],
+        [-3.7, 1.285],
+        [-4.0, 1.17],
+        [-4.0, 1.1],
+        [-3.7, 1.215],
+        [-3.1, 1.365],
+        [-2.4, 1.41],
+        [-1.75, 1.365],
+      ],
+      W - 0.34,
+      0.02,
+    );
+    // lower grille: a trapezoid in the z-y plane, extruded forward and turned to face +x
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.66, 0.62);
+    sh.lineTo(0.66, 0.62);
+    sh.lineTo(0.52, 0.37);
+    sh.lineTo(-0.52, 0.37);
+    sh.closePath();
+    const grilleG = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false });
+    grilleG.rotateY(-Math.PI / 2);
+
+    const mk = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      draw(c.getContext("2d")!);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const gt = mk(256, 64, (g) => {
+      g.fillStyle = "#0b0c0e";
+      g.fillRect(0, 0, 256, 64);
+      g.strokeStyle = "#3a3f46";
+      g.lineWidth = 1.5;
+      for (let i = -64; i < 320; i += 12) {
+        g.beginPath();
+        g.moveTo(i, 0);
+        g.lineTo(i + 64, 64);
+        g.moveTo(i + 64, 0);
+        g.lineTo(i, 64);
+        g.stroke();
+      }
+    });
+    const pt = mk(256, 64, (g) => {
+      g.fillStyle = "#0d0d0f";
+      g.fillRect(0, 0, 256, 64);
+      g.strokeStyle = "#555a60";
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, 252, 60);
+      g.fillStyle = "#f1f1f1";
+      g.font = "bold 24px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("COROLLA ALTIS", 128, 32);
+    });
+    return { lower: lowerG, glass: glassG, roof: roofG, grille: grilleG, grilleTex: gt, plateTex: pt };
+  }, [len]);
+  useEffect(
+    () => () => {
+      lower.dispose();
+      glass.dispose();
+      roof.dispose();
+      grille.dispose();
+      grilleTex.dispose();
+      plateTex.dispose();
+    },
+    [lower, glass, roof, grille, grilleTex, plateTex],
+  );
+
+  const sideZ = W / 2 + 0.003;
+  const wx = [-0.81, -3.75];
+  const bz = W / 2 - 0.16; // B-pillar / window-frame depth
+
+  return (
+    <>
+      <mesh geometry={lower}>{mats.paint}</mesh>
+      <mesh geometry={glass}>{mats.glass}</mesh>
+      <mesh geometry={roof}>{mats.paint}</mesh>
+
+      {/* black B-pillar, A-pillars, chrome window surround */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[-2.53, 1.24, s * bz]}>
+            <boxGeometry args={[0.1, 0.4, 0.05]} />
+            {mats.dark}
+          </mesh>
+          <Strip a={[-1.15, 1.05]} b={[-1.75, 1.43]} z={s * (bz + 0.01)} t={0.05} d={0.05}>
+            {mats.dark}
+          </Strip>
+          <Strip a={[-3.7, 1.28]} b={[-len + 0.5, 1.09]} z={s * (bz + 0.01)} t={0.045} d={0.05}>
+            {mats.dark}
+          </Strip>
+          <mesh position={[-2.65, 1.05, s * (bz + 0.02)]}>
+            <boxGeometry args={[3.1, 0.018, 0.03]} />
+            {mats.chrome}
+          </mesh>
+          {/* door shut lines, handles, black sill */}
+          {[-1.33, -2.53, -3.61].map((x) => (
+            <mesh key={x} position={[x, 0.68, s * sideZ]}>
+              <boxGeometry args={[0.012, 0.76, 0.01]} />
+              {mats.dark}
+            </mesh>
+          ))}
+          {[-2.36, -3.37].map((x) => (
+            <mesh key={x} position={[x, 0.95, s * (sideZ + 0.01)]}>
+              <boxGeometry args={[0.15, 0.028, 0.035]} />
+              {mats.chrome}
+            </mesh>
+          ))}
+          <mesh position={[-2.3, 0.3, s * (W / 2 - 0.02)]}>
+            <boxGeometry args={[2.0, 0.09, 0.05]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+
+      {/* underbody and bumper lips */}
+      <mesh position={[-len / 2, 0.3, 0]}>
+        <boxGeometry args={[len - 0.4, 0.12, W - 0.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len + 0.05, 0.42, 0]}>
+        <boxGeometry args={[0.12, 0.16, 1.2]} />
+        {mats.dark}
+      </mesh>
+
+      {/* front end: bar between the lamps, emblem, honeycomb grille, plate board, fog surrounds */}
+      <mesh position={[-0.03, 0.765, 0]}>
+        <boxGeometry args={[0.07, 0.05, 1.0]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.035, 0.8, 0]}>
+        <boxGeometry args={[0.07, 0.014, 0.98]} />
+        {mats.chrome}
+      </mesh>
+      <mesh position={[0.012, 0.74, 0]} rotation={[0, Math.PI / 2, 0]} scale={[1.25, 0.8, 1]}>
+        <circleGeometry args={[0.065, 24]} />
+        {mats.blue}
+      </mesh>
+      <mesh position={[0.065, 0, 0]} geometry={grille}>
+        {mats.dark}
+      </mesh>
+      <mesh position={[0.067, 0.495, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[1.08, 0.2]} />
+        <meshBasicMaterial map={grilleTex} {...mats.base} />
+      </mesh>
+      <mesh position={[0.069, 0.505, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.46, 0.115]} />
+        <meshBasicMaterial map={plateTex} {...mats.base} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          {/* blade headlamp swept back along the fender, with the blue accent under it */}
+          <group position={[-0.07, 0.745, s * 0.62]} rotation={[0, s * -0.32, 0]}>
+            <mesh>
+              <boxGeometry args={[0.1, 0.085, 0.56]} />
+              {mats.dark}
+            </mesh>
+            <mesh position={[0.045, 0.006, 0]}>
+              <boxGeometry args={[0.02, 0.05, 0.5]} />
+              {mats.lamp}
+            </mesh>
+            <mesh position={[0.05, -0.04, -s * 0.02]}>
+              <boxGeometry args={[0.012, 0.012, 0.44]} />
+              {mats.blue}
+            </mesh>
+          </group>
+          {/* fog lamp with the chrome C surround */}
+          <mesh position={[0.07, 0.45, s * 0.69]} rotation={[0, Math.PI / 2, 0]}>
+            <circleGeometry args={[0.045, 14]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[0.07, 0.5, s * 0.8]}>
+            <boxGeometry args={[0.016, 0.26, 0.018]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[0.07, 0.625, s * 0.7]}>
+            <boxGeometry args={[0.016, 0.018, 0.22]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[0.07, 0.375, s * 0.7]}>
+            <boxGeometry args={[0.016, 0.018, 0.2]} />
+            {mats.chrome}
+          </mesh>
+          {/* rear lamps: one on the tail, one wrapping the quarter panel */}
+          <mesh position={[-len - 0.045, 0.94, s * 0.6]}>
+            <boxGeometry args={[0.03, 0.1, 0.46]} />
+            {mats.red}
+          </mesh>
+          <mesh position={[-len + 0.18, 0.97, s * (W / 2 - 0.01)]}>
+            <boxGeometry args={[0.34, 0.075, 0.03]} />
+            {mats.red}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-len - 0.055, 0.76, 0]}>
+        <boxGeometry args={[0.02, 0.15, 0.42]} />
+        {mats.white}
+      </mesh>
+      <mesh position={[-len - 0.05, 0.96, 0]}>
+        <boxGeometry args={[0.02, 0.022, 0.5]} />
+        {mats.chrome}
+      </mesh>
+
+      <Mirrors x={-1.55} y={1.02} half={W / 2} mats={mats} />
+      {wx.map((x) => (
+        <WheelWell key={`w${x}`} x={x} r={0.33} width={W - 0.1} mats={mats} />
+      ))}
+      {wx.map((x) =>
+        [-1, 1].map((s) => (
+          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.13)} r={0.33} w={0.22} mats={mats} alloy />
         )),
       )}
     </>
@@ -734,6 +1036,8 @@ export function Vehicle({
       red: <primitive object={redMat} attach="material" />,
       lamp: <meshBasicMaterial color="#fff3cf" {...base} />,
       white: plain("#f2f2f2", 0.6),
+      blue: <meshBasicMaterial color="#5ab6ff" {...base} />,
+      base,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [color, t, opacity, redMat]);
@@ -750,7 +1054,8 @@ export function Vehicle({
         <planeGeometry args={[len + 0.6, shape === "motorcycle" ? 0.9 : 2.4]} />
         <meshBasicMaterial color="#000" transparent opacity={0.3 * opacity} />
       </mesh>
-      {shape === "sedan" && <Sedan len={len} id={type} mats={mats} />}
+      {shape === "sedan" && type === "corolla" && <Corolla len={len} mats={mats} />}
+      {shape === "sedan" && type !== "corolla" && <Sedan len={len} id={type} mats={mats} />}
       {shape === "pickup" && <Pickup len={len} mats={mats} />}
       {shape === "jeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
       {shape === "motorcycle" && <Motorcycle len={len} color={color} mats={mats} />}

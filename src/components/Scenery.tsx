@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { groundY, inPaddy, Terrain, Mountains, Paddies, Houses, Poles } from "./Terrain";
 
 // Roadside scenery, all drawn with instanced meshes so thousands of pieces cost a handful of
 // draw calls. Placement is deterministic (hash of the index), so every layer of a tree agrees
@@ -35,6 +36,9 @@ function Instances({
       o.rotation.set(0, 0, 0);
       o.scale.set(1, 1, 1);
       place(i, o, c);
+      // stand on the hills, and keep clear of the rice paddies
+      if (inPaddy(o.position.x, o.position.z)) o.scale.set(0, 0, 0);
+      o.position.y += groundY(o.position.x, o.position.z);
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
       mesh.setColorAt(i, c);
@@ -192,7 +196,7 @@ function Grass() {
       o.position.set(X_MIN + rnd(i, 4) * (X_MAX - X_MIN), 0.2 * s, z);
       o.rotation.y = rnd(i, 5) * Math.PI;
       o.scale.set(s, s, s);
-      c.setHSL(0.25 + rnd(i, 6) * 0.08, 0.5, 0.14 + rnd(i, 7) * 0.12);
+      c.setHSL(0.2 + rnd(i, 6) * 0.1, 0.5, 0.13 + rnd(i, 7) * 0.14);
     },
     [],
   );
@@ -227,24 +231,48 @@ function Rocks() {
   );
 }
 
-// Large soft patches of lighter and darker grass so the ground is not one flat colour.
-function Patches() {
-  const COUNT = 70;
-  const patch = useMemo<Place>(
+// Low shrubs along the verge, round the houses and across the meadows.
+function Bushes() {
+  const COUNT = 260;
+  const bush = useMemo<Place>(
     () => (i, o, c) => {
-      const s = 7 + rnd(i, 1) * 18;
-      const side = rnd(i, 2) < 0.5 ? -1 : 1;
-      o.position.set(X_MIN + rnd(i, 3) * (X_MAX - X_MIN), -0.015 + rnd(i, 9) * 0.006, side * (6 + rnd(i, 4) * 60));
-      o.rotation.set(-Math.PI / 2, 0, 0);
-      o.scale.set(s, s * (0.5 + rnd(i, 5) * 0.5), 1);
-      c.setHSL(0.27 + rnd(i, 6) * 0.07, 0.4, 0.1 + rnd(i, 7) * 0.08);
+      const side = rnd(i, 1) < 0.5 ? -1 : 1;
+      const near = rnd(i, 2) < 0.55;
+      const z = side * (near ? 5.8 + rnd(i, 3) * 4 : 11 + rnd(i, 3) * 50);
+      const sc = 0.5 + rnd(i, 4) * 0.9;
+      o.position.set(X_MIN + rnd(i, 5) * (X_MAX - X_MIN), 0.35 * sc, z);
+      o.rotation.y = rnd(i, 6) * 6;
+      o.scale.set(sc * 1.3, sc * 0.85, sc * 1.1);
+      c.setHSL(0.22 + rnd(i, 7) * 0.1, 0.5, 0.1 + rnd(i, 8) * 0.07);
     },
     [],
   );
   return (
-    <Instances count={COUNT} place={patch}>
-      <circleGeometry args={[1, 16]} />
-      <meshStandardMaterial color="#ffffff" roughness={1} />
+    <Instances count={COUNT} place={bush}>
+      <icosahedronGeometry args={[0.7, 1]} />
+      {flat("#ffffff")}
+    </Instances>
+  );
+}
+
+// Wildflowers: tiny white, yellow, pink and violet dots scattered on the grass.
+const FLOWER_COLORS = ["#f4f1e4", "#f2d34a", "#e98fb0", "#a58be0", "#f08a4b"];
+function Flowers() {
+  const COUNT = 1100;
+  const flower = useMemo<Place>(
+    () => (i, o, c) => {
+      const side = rnd(i, 1) < 0.5 ? -1 : 1;
+      const sc = 0.05 + rnd(i, 3) * 0.06;
+      o.position.set(X_MIN + rnd(i, 4) * (X_MAX - X_MIN), 0.2, side * (5.4 + Math.pow(rnd(i, 2), 1.3) * 45));
+      o.scale.set(sc, sc, sc);
+      c.set(FLOWER_COLORS[Math.floor(rnd(i, 5) * FLOWER_COLORS.length)]);
+    },
+    [],
+  );
+  return (
+    <Instances count={COUNT} place={flower}>
+      <icosahedronGeometry args={[1, 0]} />
+      <meshStandardMaterial color="#ffffff" roughness={0.8} />
     </Instances>
   );
 }
@@ -263,25 +291,34 @@ function Shoulders() {
 }
 
 // `hideNearRight`: the side camera sits on the +z side, so trees there would block the view.
-export default function Scenery({ hideNearRight }: { hideNearRight: boolean }) {
+export default function Scenery({ hideNearRight, wet }: { hideNearRight: boolean; wet: boolean }) {
   return (
     <group>
-      <Patches />
+      <Terrain />
+      <Mountains wet={wet} />
+      <Paddies />
+      <Houses hideNearRight={hideNearRight} />
+      <Poles />
       <Shoulders />
       <Grass />
+      <Bushes />
+      <Flowers />
       <Rocks />
       {/* near left (-z) and far both sides: always visible */}
-      <Pines count={34} seed={1} sign={-1} zMin={11} zMax={45} />
-      <RoundTrees count={22} seed={2} sign={-1} zMin={10} zMax={40} />
-      <Palms count={16} seed={3} sign={-1} zMin={9} zMax={30} />
-      <Pines count={40} seed={4} sign={1} zMin={50} zMax={95} />
-      <Pines count={30} seed={5} sign={-1} zMin={50} zMax={95} />
-      <RoundTrees count={22} seed={6} sign={1} zMin={48} zMax={90} />
+      <Pines count={14} seed={1} sign={-1} zMin={9.5} zMax={13} />
+      <RoundTrees count={12} seed={2} sign={-1} zMin={9.5} zMax={13.5} />
+      <Palms count={12} seed={3} sign={-1} zMin={9} zMax={13} />
+      <Pines count={70} seed={4} sign={1} zMin={46} zMax={120} />
+      <Pines count={70} seed={5} sign={-1} zMin={46} zMax={120} />
+      <RoundTrees count={40} seed={6} sign={1} zMin={44} zMax={110} />
+      <RoundTrees count={40} seed={10} sign={-1} zMin={44} zMax={110} />
+      <Pines count={110} seed={11} sign={1} zMin={120} zMax={200} />
+      <Pines count={110} seed={12} sign={-1} zMin={120} zMax={200} />
       {/* near right (+z): hidden in the side view */}
       <group visible={!hideNearRight}>
-        <Pines count={30} seed={7} sign={1} zMin={12} zMax={46} />
-        <RoundTrees count={20} seed={8} sign={1} zMin={11} zMax={40} />
-        <Palms count={14} seed={9} sign={1} zMin={10} zMax={30} />
+        <Pines count={12} seed={7} sign={1} zMin={9.5} zMax={13} />
+        <RoundTrees count={10} seed={8} sign={1} zMin={9.5} zMax={13.5} />
+        <Palms count={10} seed={9} sign={1} zMin={9} zMax={13} />
       </group>
     </group>
   );
