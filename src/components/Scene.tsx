@@ -21,7 +21,7 @@ import {
 
 export type Pov = "chase" | "side" | "front" | "top" | "driver";
 
-export type Phase = "idle" | "reacting" | "braking" | "done";
+export type Phase = "idle" | "approach" | "reacting" | "braking" | "done";
 
 export type SceneProps = {
   vehicle: VehicleId;
@@ -30,14 +30,16 @@ export type SceneProps = {
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
   reactionS: number;
-  obstacleM: number;
+  obstacleM: number; // gap from the brake point to the obstacle
+  startM: number; // where on the road the driver reacts and brakes
+  onPickStart: (m: number) => void;
   showGhost: boolean;
   slowMo: boolean;
   closeUp: boolean;
   pov: Pov;
   speedoRef?: React.RefObject<HTMLElement | null>; // live speed readout for the driver HUD
   gapHudRef?: React.RefObject<HTMLElement | null>; // live gap readout for the driver HUD
-  runId: number; // 0 = idle, increments on every Brake press
+  runId: number; // 0 = idle, increments on every Start press
   onPhase: (p: Phase) => void;
 };
 
@@ -181,15 +183,71 @@ function Barrier({ x }: { x: number }) {
   );
 }
 
-function World(props: SceneProps) {
-  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, obstacleM, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+const MAX_START = 100;
 
+// Click anywhere on the road to choose where braking starts. Hover previews the spot.
+function StartMarker({ startM, runId, onPick }: { startM: number; runId: number; onPick: (m: number) => void }) {
+  const hover = useRef<THREE.Mesh>(null);
+  const idle = runId === 0;
+  const clampM = (x: number) => Math.min(Math.max(Math.round(x), 0), MAX_START);
+  return (
+    <>
+      <mesh
+        position={[130, 0.03, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        onPointerMove={(e) => {
+          if (!idle || !hover.current) return;
+          hover.current.visible = true;
+          hover.current.position.x = clampM(e.point.x);
+        }}
+        onPointerOut={() => {
+          if (hover.current) hover.current.visible = false;
+        }}
+        onClick={(e) => {
+          if (!idle) return;
+          e.stopPropagation();
+          onPick(clampM(e.point.x));
+        }}
+      >
+        <planeGeometry args={[260, ROAD_W]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <mesh ref={hover} visible={false} position={[0, 0.05, 0]}>
+        <boxGeometry args={[0.35, 0.02, ROAD_W - 0.4]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.45} />
+      </mesh>
+      <group position={[startM, 0, 0]}>
+        <mesh position={[0, 0.045, 0]}>
+          <boxGeometry args={[0.5, 0.02, ROAD_W]} />
+          <meshBasicMaterial color="#ffc21a" />
+        </mesh>
+        {[-1, 1].map((sd) => (
+          <mesh key={sd} position={[0, 0.9, sd * (ROAD_W / 2 + 0.3)]}>
+            <boxGeometry args={[0.1, 1.8, 0.1]} />
+            <meshBasicMaterial color="#ffc21a" />
+          </mesh>
+        ))}
+        <Html position={[0, 2.2, -(ROAD_W / 2 + 0.3)]} center style={{ pointerEvents: "none" }}>
+          <span className="whitespace-nowrap rounded bg-[#ffc21a] px-2 py-0.5 text-xs font-bold text-black shadow">
+            BRAKE POINT · {Math.round(startM)} m
+          </span>
+        </Html>
+      </group>
+    </>
+  );
+}
+
+function World(props: SceneProps) {
+  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, obstacleM: gapM, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+
+  const obstacle = startM + gapM;
+  const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
   const lf = loadFactor(massKg);
   const main: BrakeInput = { speedKmh, mu: SURFACES[surface].mu * lf, reactionS };
   const ghost: BrakeInput = { speedKmh, mu: SURFACES.dry.mu * lf, reactionS };
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
-  const tEnd = reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8;
+  const tEnd = lead + reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8;
 
   const t = useRef(0);
   const done = useRef(false);
@@ -225,20 +283,22 @@ function World(props: SceneProps) {
       if (t.current > tEnd) done.current = true;
     }
     const time = runId === 0 ? 0 : t.current;
-    const pm = Math.min(positionAt(main, time), obstacleM);
-    const pg = Math.min(positionAt(ghost, time), obstacleM);
+    const at = (inp: BrakeInput) =>
+      time < lead ? time * (speedKmh / 3.6) : startM + positionAt(inp, time - lead);
+    const pm = Math.min(at(main), obstacle);
+    const pg = Math.min(at(ghost), obstacle);
 
     mainDist.current = pm;
     ghostDist.current = pg;
-    mainBrake.current = ghostBrake.current = runId > 0 && time >= reactionS;
+    mainBrake.current = ghostBrake.current = runId > 0 && time >= lead + reactionS;
     if (mainRef.current) {
       mainRef.current.position.x = pm;
       mainRef.current.visible = pov !== "driver"; // you are inside it
     }
     if (speedoRef?.current) {
-      const crashed = pm >= obstacleM;
+      const crashed = pm >= obstacle;
       // only touch the DOM when the rounded speed changes (it restyles the whole cockpit)
-      const spd = String(Math.round(runId === 0 ? 0 : crashed ? 0 : speedAtKmh(main, time)));
+      const spd = String(Math.round(runId === 0 ? 0 : crashed ? 0 : time < lead ? speedKmh : speedAtKmh(main, time - lead)));
       if (lastSpd.current !== spd) {
         lastSpd.current = spd;
         speedoRef.current.style.setProperty("--spd", spd);
@@ -246,7 +306,7 @@ function World(props: SceneProps) {
     }
     if (ghostRef.current) ghostRef.current.position.x = pg;
 
-    const skidLen = Math.max(0, pm - mainStop.reactionM);
+    const skidLen = Math.max(0, pm - startM - mainStop.reactionM);
     for (const [ref, z] of [
       [skidL, MAIN_Z - 0.7],
       [skidR, MAIN_Z + 0.7],
@@ -254,12 +314,12 @@ function World(props: SceneProps) {
       if (ref.current) {
         ref.current.visible = skidLen > 0.05;
         ref.current.scale.x = Math.max(skidLen, 0.001);
-        ref.current.position.set(mainStop.reactionM + skidLen / 2, 0.015, z);
+        ref.current.position.set(startM + mainStop.reactionM + skidLen / 2, 0.015, z);
       }
     }
 
     // Live gap between the vehicle's front bumper and the obstacle.
-    const gap = Math.max(obstacleM - pm, 0);
+    const gap = Math.max(obstacle - pm, 0);
     if (gapGroup.current) {
       gapGroup.current.visible = gap > 0.05;
       gapGroup.current.position.set(pm + gap / 2, 0, MAIN_Z);
@@ -270,10 +330,10 @@ function World(props: SceneProps) {
     if (gapText.current) gapText.current.textContent = `Gap ${gap.toFixed(1)} m`;
     if (gapHudRef?.current) gapHudRef.current.textContent = gap.toFixed(1);
 
-    const crashed = runId > 0 && pm >= obstacleM - 1e-6;
+    const crashed = runId > 0 && pm >= obstacle - 1e-6;
     if (!crashed) crashAt.current = null;
     else if (crashAt.current === null) crashAt.current = time;
-    const stillMoving = runId > 0 && !crashed && time > reactionS && speedAtKmh(main, time) > 0;
+    const stillMoving = runId > 0 && !crashed && time > lead + reactionS && speedAtKmh(main, Math.max(time - lead, 0)) > 0;
     dive.current += ((stillMoving ? 1 : 0) - dive.current) * (1 - Math.exp(-6 * delta));
 
     const cam = state.camera;
@@ -294,7 +354,7 @@ function World(props: SceneProps) {
       target = new THREE.Vector3(cx, 0.5, 0);
     } else if (pov === "front") {
       // Head-on, just in front of the barrier, looking back at the oncoming vehicle.
-      const cx = Math.max(Math.min(pm + 13, obstacleM - 0.5), pm + 3);
+      const cx = Math.max(Math.min(pm + 13, obstacle - 0.5), pm + 3);
       want = new THREE.Vector3(cx, 2.6, 0);
       target = new THREE.Vector3(pm - 2, 1.0, 0);
     } else if (pov === "top") {
@@ -334,7 +394,7 @@ function World(props: SceneProps) {
     if (focusGap) {
       // Close-up from the roadside, framed on the space between vehicle and obstacle.
       const g = Math.max(gap, 3);
-      const cx = obstacleM - g / 2;
+      const cx = obstacle - g / 2;
       const dist = Math.min(g * 0.8 + 5, 45) * back;
       want = new THREE.Vector3(cx, 2.2 + g * 0.08, dist);
       target = new THREE.Vector3(cx, 0.5, MAIN_Z);
@@ -348,7 +408,8 @@ function World(props: SceneProps) {
     let phase: Phase = "idle";
     if (runId > 0) {
       if (done.current) phase = "done";
-      else if (time < reactionS) phase = "reacting";
+      else if (time < lead) phase = "approach";
+      else if (time < lead + reactionS) phase = "reacting";
       else phase = "braking";
     }
     if (phase !== lastPhase.current) {
@@ -373,7 +434,8 @@ function World(props: SceneProps) {
       <Road surface={surface} />
       <Scenery hideNearRight={pov === "side"} wet={surface === "wet"} />
       {surface === "wet" && <Rain />}
-      <Barrier x={obstacleM} />
+      <Barrier x={obstacle} />
+      <StartMarker startM={startM} runId={runId} onPick={onPickStart} />
 
       <mesh ref={skidL} visible={false}>
         <boxGeometry args={[1, 0.02, 0.18]} />

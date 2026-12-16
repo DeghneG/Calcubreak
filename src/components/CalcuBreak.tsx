@@ -43,6 +43,7 @@ const POVS: { id: Pov; label: string }[] = [
 
 const STATUS: Record<Phase, string> = {
   idle: "Ready",
+  approach: "Approaching the brake point…",
   reacting: "Hazard! Reacting…",
   braking: "Braking…",
   done: "Stopped",
@@ -230,10 +231,21 @@ function Dial({
         <circle cx="60" cy="60" r="58" fill="#0a0b0d" stroke="#2b2f36" strokeWidth="2" />
         <circle cx="60" cy="60" r="53" fill="#06080a" stroke="#000" />
         {ticks}
-        <text x="60" y="97" fontSize="6" fill="#8d96a0" textAnchor="middle" letterSpacing="1.2">
+        <text
+          x="60"
+          y="84"
+          fontSize="13"
+          fontWeight="700"
+          fill="#ffb12b"
+          textAnchor="middle"
+          style={{ fontFamily: "var(--font-digits)" }}
+        >
+          {value.toFixed(decimals)}
+        </text>
+        <text x="60" y="95" fontSize="6" fill="#cfd5db" textAnchor="middle" letterSpacing="1.2">
           {label}
         </text>
-        <text x="60" y="105" fontSize="5.5" fill="#6b737c" textAnchor="middle">
+        <text x="60" y="103" fontSize="5.5" fill="#8d96a0" textAnchor="middle">
           {unit}
         </text>
         <g
@@ -544,6 +556,7 @@ export default function CalcuBreak() {
   const [wipers, setWipers] = useState(false);
   const [reactionS, setReactionS] = useState(1.5);
   const [obstacleM, setObstacleM] = useState(40);
+  const [startM, setStartM] = useState(20);
   const [showGhost, setShowGhost] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
@@ -595,7 +608,7 @@ export default function CalcuBreak() {
   const margin = obstacleM - d.totalM;
   const span = Math.max(d.totalM, obstacleM) * 1.08;
   const pct = (m: number) => `${(m / span) * 100}%`;
-  const running = phase === "reacting" || phase === "braking";
+  const running = phase === "approach" || phase === "reacting" || phase === "braking";
 
   return (
     <main className="grid h-dvh grid-rows-[48dvh_1fr] lg:grid-cols-[1fr_440px] lg:grid-rows-1">
@@ -608,6 +621,11 @@ export default function CalcuBreak() {
           passengers={isJeep ? people : 0}
           reactionS={reactionS}
           obstacleM={obstacleM}
+          startM={startM}
+          onPickStart={(m) => {
+            setStartM(m);
+            setRunId(0);
+          }}
           showGhost={showGhost}
           slowMo={slowMo}
           closeUp={closeUp}
@@ -657,15 +675,15 @@ export default function CalcuBreak() {
       <aside className="console min-h-0 space-y-4 overflow-y-auto border-l border-black p-4">
         {/* Annunciator strip */}
         <div className="grid grid-cols-4 gap-2" role="status" aria-label={STATUS[phase]}>
-          <div className="annun" data-on={phase === "idle"} data-tone="green">READY</div>
-          <div className="annun" data-on={phase === "reacting"} data-tone="amber">REACT</div>
-          <div className="annun" data-on={phase === "braking"} data-tone="red">BRAKE</div>
+          <div className="annun" data-on={phase === "idle" || phase === "approach"} data-tone="green">READY</div>
+          <div className="annun" data-on={phase === "reacting"} data-tone="amber">REACTING</div>
+          <div className="annun" data-on={phase === "braking"} data-tone="red">BRAKING</div>
           <div className="annun" data-on={phase === "done"} data-tone={impact > 0 ? "red" : "green"}>
-            {phase === "done" && impact > 0 ? "CRASH" : "STOP"}
+            {phase === "done" && impact > 0 ? "CRASH" : "STOPPED"}
           </div>
         </div>
 
-        {/* Brake */}
+        {/* Start */}
         <div className="brake-frame">
           <button
             type="button"
@@ -673,9 +691,12 @@ export default function CalcuBreak() {
             onClick={() => setRunId((n) => n + 1)}
             className="brake-cap"
           >
-            {phase === "done" ? "Brake again" : "Brake"}
+            {phase === "done" ? "Start again" : "Start"}
           </button>
         </div>
+        <p className="engrave text-center text-[11px]">
+          Click the road to set the brake point: <b>{startM} m</b> from the start
+        </p>
         {runId > 0 && (
           <button
             type="button"
@@ -686,26 +707,49 @@ export default function CalcuBreak() {
           </button>
         )}
 
-        {/* Instruments */}
-        <Module title="Flight instruments">
-          <div className="grid grid-cols-2 gap-2">
-            <Dial value={speedKmh} min={0} max={120} major={20} minor={10} label="AIRSPEED" unit="KM/H" redFrom={100} />
-            <Dial value={mu} min={0} max={1} major={0.2} minor={0.1} label="GRIP μ" unit="FRICTION" decimals={1} />
+        {/* Result */}
+        <Module title="Result: stopping distance">
+          <div className="glass p-3">
+            <div className="relative h-6 overflow-hidden rounded-sm bg-black/60 ring-1 ring-white/10">
+              <div className="absolute inset-y-0 left-0 bg-[#ffb12b]/90" style={{ width: pct(d.reactionM) }} />
+              <div className="absolute inset-y-0 bg-[#ff4b3a]/90" style={{ left: pct(d.reactionM), width: pct(d.brakingM) }} />
+              <div className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_6px_#fff]" style={{ left: pct(obstacleM) }} />
+            </div>
+            <div className="engrave mt-1 flex flex-wrap items-center justify-between gap-x-3 !text-[9px]">
+              <span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ffb12b]" />reaction</span>
+              <span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ff4b3a]" />braking</span>
+              <span><i className="mr-1 inline-block h-2 w-0.5 bg-white" />obstacle</span>
+            </div>
+
+            <dl className="mt-3 grid grid-cols-3 gap-2">
+              <Readout label="Reaction dist." value={`${d.reactionM.toFixed(1)} m`} />
+              <Readout label="Braking dist." value={`${d.brakingM.toFixed(1)} m`} tone="red" />
+              <Readout label="Total stop" value={`${d.totalM.toFixed(1)} m`} tone="green" />
+            </dl>
+
+            <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+              <Readout label="Vehicle mass" value={`${massKg.toLocaleString()} kg`} />
+              <Readout label="Energy" value={`${energyKJ.toFixed(0)} kJ`} tone="red" />
+              <Readout label="Crash energy" value={impact > 0 ? `${impactKJ.toFixed(0)} kJ` : "0 kJ"} tone={impact > 0 ? "red" : "green"} />
+            </dl>
+
+            <div className="mt-3 border-t border-white/10 pt-3 text-center">
+              <p className="engrave !text-[9.5px]">{margin >= 0 ? "Gap to obstacle" : "Overshoot"}</p>
+              <p className={`digits text-3xl font-bold ${margin >= 0 ? "glow-green" : "glow-red"}`}>
+                {margin >= 0 ? "+" : "−"}
+                {Math.abs(margin).toFixed(1)} m
+              </p>
+              {impact > 0 && (
+                <p className="digits glow-red text-sm">Impact at {Math.round(impact)} km/h</p>
+              )}
+            </div>
           </div>
+          <p className="mt-3 text-center text-xs text-white/60">
+            About {lengths.toFixed(1)} {VEHICLES[vehicle].label.toLowerCase()} lengths lined up, just to stop. At {speedKmh} km/h this {massKg.toLocaleString()} kg vehicle carries {energyKJ.toFixed(0)} kJ of energy, and the brakes have to turn all of it into heat.
+          </p>
         </Module>
 
-        {/* Selectors */}
-        <Module title="Camera view">
-          <div className="grid grid-cols-5 gap-2">
-            {POVS.map((v) => (
-              <PushButton key={v.id} active={pov === v.id} onClick={() => setPov(v.id)}>
-                {v.label}
-              </PushButton>
-            ))}
-          </div>
-        </Module>
-
-        <Module title="Vehicle select">
+        <Module title="1 · Vehicle">
           <div className="grid grid-cols-4 gap-2">
             {VEHICLE_CATEGORIES.map((c) => (
               <PushButton
@@ -733,7 +777,7 @@ export default function CalcuBreak() {
           </label>
         </Module>
 
-        <Module title="Runway surface">
+        <Module title="2 · Road surface">
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
               <PushButton key={id} active={surface === id} onClick={() => edit(setSurface)(id)}>
@@ -743,8 +787,8 @@ export default function CalcuBreak() {
           </div>
         </Module>
 
-        {/* Throttle quadrant */}
-        <Module title="Throttle quadrant">
+        {/* Settings */}
+        <Module title="3 · Driving and load">
           <div className="space-y-3">
             <Fader label="Speed" value={speedKmh} unit="km/h" min={10} max={120} step={5} onChange={edit(setSpeedKmh)} />
             <div>
@@ -777,59 +821,36 @@ export default function CalcuBreak() {
           </div>
         </Module>
 
-        {/* Switch bank */}
-        <Module title="Systems">
+        {/* Live gauges */}
+        <Module title="Speed and grip">
+          <div className="grid grid-cols-2 gap-2">
+            <Dial value={speedKmh} min={0} max={120} major={20} minor={10} label="SPEED" unit="KM/H" redFrom={100} />
+            <Dial value={mu} min={0} max={1} major={0.2} minor={0.1} label="ROAD GRIP" unit="FRICTION μ" decimals={1} />
+          </div>
+        </Module>
+
+        <Module title="Camera view">
+          <div className="grid grid-cols-5 gap-2">
+            {POVS.map((v) => (
+              <PushButton key={v.id} active={pov === v.id} onClick={() => setPov(v.id)}>
+                {v.label}
+              </PushButton>
+            ))}
+          </div>
+        </Module>
+
+        {/* Options */}
+        <Module title="Options">
           <div className="grid grid-cols-4 gap-2">
-            <Toggle label="Dry-road ghost" checked={showGhost} onChange={edit(setShowGhost)} />
+            <Toggle label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle label="Slow motion" checked={slowMo} onChange={setSlowMo} />
-            <Toggle label="Gap close-up (chase)" checked={closeUp} onChange={setCloseUp} />
+            <Toggle label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
             <Toggle label="Wipers" checked={wipers} onChange={setWipers} />
           </div>
         </Module>
 
-        {/* Flight computer */}
-        <Module title="Stopping computer">
-          <div className="glass p-3">
-            <div className="relative h-6 overflow-hidden rounded-sm bg-black/60 ring-1 ring-white/10">
-              <div className="absolute inset-y-0 left-0 bg-[#ffb12b]/90" style={{ width: pct(d.reactionM) }} />
-              <div className="absolute inset-y-0 bg-[#ff4b3a]/90" style={{ left: pct(d.reactionM), width: pct(d.brakingM) }} />
-              <div className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_6px_#fff]" style={{ left: pct(obstacleM) }} />
-            </div>
-            <div className="engrave mt-1 flex justify-between !text-[9px]">
-              <span>0 m</span>
-              <span>white line = obstacle</span>
-            </div>
-
-            <dl className="mt-3 grid grid-cols-3 gap-2">
-              <Readout label="Reaction" value={`${d.reactionM.toFixed(1)} m`} />
-              <Readout label="Braking" value={`${d.brakingM.toFixed(1)} m`} tone="red" />
-              <Readout label="Total" value={`${d.totalM.toFixed(1)} m`} tone="green" />
-            </dl>
-
-            <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
-              <Readout label="Total mass" value={`${massKg.toLocaleString()} kg`} />
-              <Readout label="Energy" value={`${energyKJ.toFixed(0)} kJ`} tone="red" />
-              <Readout label="At impact" value={impact > 0 ? `${impactKJ.toFixed(0)} kJ` : "0 kJ"} tone={impact > 0 ? "red" : "green"} />
-            </dl>
-
-            <div className="mt-3 border-t border-white/10 pt-3 text-center">
-              <p className="engrave !text-[9.5px]">{margin >= 0 ? "Gap to obstacle" : "Overshoot"}</p>
-              <p className={`digits text-3xl font-bold ${margin >= 0 ? "glow-green" : "glow-red"}`}>
-                {margin >= 0 ? "+" : "−"}
-                {Math.abs(margin).toFixed(1)} m
-              </p>
-              {impact > 0 && (
-                <p className="digits glow-red text-sm">Impact at {Math.round(impact)} km/h</p>
-              )}
-            </div>
-          </div>
-          <p className="mt-3 text-center text-xs text-white/60">
-            About {lengths.toFixed(1)} {VEHICLES[vehicle].label.toLowerCase()} lengths lined up, just to stop. At {speedKmh} km/h this {massKg.toLocaleString()} kg vehicle carries {energyKJ.toFixed(0)} kJ of energy, and the brakes have to turn all of it into heat.
-          </p>
-        </Module>
-
         <details className="module text-sm text-white/70">
-          <summary className="engrave cursor-pointer !text-white/80">Pilot&apos;s handbook: the science</summary>
+          <summary className="engrave cursor-pointer !text-white/80">How the numbers work</summary>
           <div className="mt-3 space-y-2">
             <p className="digits text-[13px] text-white">braking = v² / (2 · μ · g)</p>
             <p className="digits text-[13px] text-white">reaction = v · t</p>

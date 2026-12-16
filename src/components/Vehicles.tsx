@@ -1682,35 +1682,69 @@ function Jeepney({ len, mats, passengers }: { len: number; mats: Mats; passenger
         </mesh>
       ))}
 
-      {/* ---- rear: tailgate panel, lamps, grab rails, step ---- */}
-      <mesh position={[-len + 0.04, 0.78, 0]}>
-        <boxGeometry args={[0.08, 0.62, W - 0.1]} />
-        {mats.paint}
-      </mesh>
+      {/* ---- rear: open doorway between two painted posts, step, plate, chrome bumper ---- */}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <mesh position={[-len - 0.01, 0.95, s * (W / 2 - 0.15)]}>
-            <boxGeometry args={[0.06, 0.2, 0.18]} />
+          {/* rear post: body panel with a stripe and two stacked tail lamps */}
+          <mesh position={[-len + 0.06, 1.25, s * (W / 2 - 0.17)]}>
+            <boxGeometry args={[0.16, 1.5, 0.3]} />
+            {mats.paint}
+          </mesh>
+          <mesh position={[-len - 0.025, 1.0, s * (W / 2 - 0.17)]}>
+            <boxGeometry args={[0.012, 0.06, 0.3]} />
+            {gold}
+          </mesh>
+          <mesh position={[-len - 0.03, 0.8, s * (W / 2 - 0.17)]}>
+            <boxGeometry args={[0.04, 0.2, 0.13]} />
             {mats.red}
           </mesh>
-          <mesh position={[-len + 0.1, 1.5, s * 0.85]}>
-            <boxGeometry args={[0.04, 0.8, 0.04]} />
-            {mats.chrome}
+          <mesh position={[-len - 0.03, 1.14, s * (W / 2 - 0.17)]}>
+            <boxGeometry args={[0.04, 0.2, 0.13]} />
+            {mats.red}
           </mesh>
+          <mesh position={[-len - 0.03, 1.4, s * (W / 2 - 0.17)]}>
+            <boxGeometry args={[0.04, 0.1, 0.13]} />
+            {mats.paintOf("#d98a2b")}
+          </mesh>
+          {/* chrome grab rails flanking the doorway */}
+          {[0.6, 0.72].map((z) => (
+            <mesh key={z} position={[-len - 0.02, 1.3, s * z]}>
+              <cylinderGeometry args={[0.022, 0.022, 1.7, 8]} />
+              {mats.chrome}
+            </mesh>
+          ))}
         </group>
       ))}
-      <mesh position={[-len + 0.1, 1.9, 0]}>
-        <boxGeometry args={[0.04, 0.04, 1.74]} />
+      {/* lintel over the doorway, and the rail along it */}
+      <mesh position={[-len + 0.06, 2.02, 0]}>
+        <boxGeometry args={[0.16, 0.12, W - 0.1]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-len - 0.02, 1.9, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.02, 0.02, W - 0.7, 8]} />
         {mats.chrome}
       </mesh>
-      <mesh position={[-len - 0.03, 0.72, 0]}>
-        <boxGeometry args={[0.02, 0.15, 0.42]} />
-        {mats.white}
+      {/* lower rear panel with the plate */}
+      <mesh position={[-len + 0.04, 0.62, 0]}>
+        <boxGeometry args={[0.1, 0.34, W - 0.5]} />
+        {mats.dark}
       </mesh>
-      <mesh position={[-len - 0.1, 0.42, 0]}>
-        <boxGeometry args={[0.32, 0.1, W - 0.2]} />
-        {mats.chrome}
+      <mesh position={[-len - 0.015, 0.62, 0]}>
+        <boxGeometry args={[0.02, 0.16, 0.5]} />
+        {mats.paintOf("#f2c230")}
       </mesh>
+      {/* diamond-plate step */}
+      <mesh position={[-len - 0.17, 0.44, 0]}>
+        <boxGeometry args={[0.34, 0.05, W - 0.5]} />
+        {mats.paintOf("#8d9299")}
+      </mesh>
+      {/* triple chrome bumper tubes */}
+      {[0.22, 0.31, 0.4].map((y, k) => (
+        <mesh key={y} position={[-len - 0.2 - (k === 1 ? 0.02 : 0), y, 0]}>
+          <boxGeometry args={[0.05, 0.05, W + 0.02]} />
+          {mats.chrome}
+        </mesh>
+      ))}
 
       <Mirrors x={-1.75} y={1.6} half={W / 2 + 0.02} mats={mats} />
       {wx.map((x) => (

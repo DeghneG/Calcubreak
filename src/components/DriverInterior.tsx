@@ -806,7 +806,7 @@ export default function DriverInterior({ shape, color, model, phase, crash, spee
             width: X(bike ? 96 : jeep ? 58 : 140),
           }}
         >
-          <div className="engrave !text-[0.9em]" style={{ fontSize: fs(0.0085) }}>
+          <div className="engrave whitespace-nowrap !text-[0.9em] !tracking-normal" style={{ fontSize: fs(0.0085) }}>
             gap m
           </div>
           <div className="glow-green font-bold" style={{ fontSize: fs(bike ? 0.017 : jeep ? 0.015 : 0.022) }}>
