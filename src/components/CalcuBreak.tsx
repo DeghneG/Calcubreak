@@ -5,11 +5,14 @@ import { useRef, useState } from "react";
 import {
   SURFACES,
   VEHICLES,
+  VEHICLE_CATEGORIES,
+  vehiclesIn,
   impactSpeedKmh,
   kineticEnergyKJ,
   loadFactor,
   stoppingDistances,
   type SurfaceId,
+  type VehicleCategory,
   type VehicleId,
 } from "@/lib/physics";
 import type { Phase, Pov } from "./Scene";
@@ -373,6 +376,9 @@ export default function CalcuBreak() {
     set(v);
     setRunId(0);
   };
+  const selectCategory = (c: VehicleCategory) => {
+    if (VEHICLES[vehicle].category !== c) selectVehicle(vehiclesIn(c)[0]);
+  };
   const selectVehicle = (id: VehicleId) => {
     setVehicle(id);
     setPayloadKg((p) => Math.min(p, VEHICLES[id].maxPayloadKg));
@@ -500,13 +506,31 @@ export default function CalcuBreak() {
         </Module>
 
         <Module title="Vehicle select">
-          <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(VEHICLES) as VehicleId[]).map((id) => (
-              <PushButton key={id} active={vehicle === id} onClick={() => selectVehicle(id)}>
-                {VEHICLES[id].label}
+          <div className="grid grid-cols-4 gap-2">
+            {VEHICLE_CATEGORIES.map((c) => (
+              <PushButton
+                key={c.id}
+                active={spec.category === c.id}
+                onClick={() => selectCategory(c.id)}
+              >
+                {c.label}
               </PushButton>
             ))}
           </div>
+          <label className="mt-3 block">
+            <span className="engrave">Model</span>
+            <select
+              className="cockpit-select mt-1"
+              value={vehicle}
+              onChange={(e) => selectVehicle(e.target.value as VehicleId)}
+            >
+              {vehiclesIn(spec.category).map((id) => (
+                <option key={id} value={id}>
+                  {VEHICLES[id].label} · {VEHICLES[id].massKg.toLocaleString()} kg
+                </option>
+              ))}
+            </select>
+          </label>
         </Module>
 
         <Module title="Runway surface">

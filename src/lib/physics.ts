@@ -4,7 +4,17 @@
 export const G = 9.81; // m/s^2
 
 export type SurfaceId = "dry" | "wet" | "muddy";
-export type VehicleId = "jeepney" | "corolla" | "camry" | "hilux" | "motorcycle";
+export type VehicleId =
+  | "jeepney"
+  | "modernJeepney"
+  | "vios"
+  | "corolla"
+  | "camry"
+  | "hilux"
+  | "tundra"
+  | "underbone"
+  | "sportbike";
+export type VehicleCategory = "car" | "pickup" | "jeepney" | "motorcycle";
 export type VehicleShape = "jeepney" | "sedan" | "pickup" | "motorcycle";
 
 // Typical textbook friction coefficients (tire on road). Approximate values.
@@ -23,6 +33,7 @@ export const VEHICLES: Record<
   VehicleId,
   {
     label: string;
+    category: VehicleCategory;
     shape: VehicleShape;
     lengthM: number;
     massKg: number;
@@ -30,12 +41,26 @@ export const VEHICLES: Record<
     color: string; // paint colour in the 3D scene
   }
 > = {
-  jeepney: { label: "Jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 2000, color: "#2f7f79" },
-  corolla: { label: "Toyota Corolla", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450, color: "#e1e5ea" },
-  camry: { label: "Toyota Camry", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450, color: "#9b2335" },
-  hilux: { label: "Toyota Hilux", shape: "pickup", lengthM: 5.3, massKg: 2000, maxPayloadKg: 1000, color: "#5d6671" },
-  motorcycle: { label: "Motorcycle", shape: "motorcycle", lengthM: 2, massKg: 160, maxPayloadKg: 150, color: "#c8452d" },
+  jeepney: { label: "Traditional jeepney", category: "jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 2000, color: "#2f7f79" },
+  modernJeepney: { label: "Modern jeepney", category: "jeepney", shape: "jeepney", lengthM: 7.6, massKg: 3500, maxPayloadKg: 2200, color: "#2b5fa8" },
+  vios: { label: "Toyota Vios", category: "car", shape: "sedan", lengthM: 4.4, massKg: 1100, maxPayloadKg: 400, color: "#3b6aa0" },
+  corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450, color: "#e1e5ea" },
+  camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450, color: "#9b2335" },
+  hilux: { label: "Toyota Hilux", category: "pickup", shape: "pickup", lengthM: 5.3, massKg: 2000, maxPayloadKg: 1000, color: "#5d6671" },
+  tundra: { label: "Toyota Tundra", category: "pickup", shape: "pickup", lengthM: 5.9, massKg: 2600, maxPayloadKg: 800, color: "#1f3a2e" },
+  underbone: { label: "Underbone 110cc", category: "motorcycle", shape: "motorcycle", lengthM: 1.9, massKg: 100, maxPayloadKg: 150, color: "#2a5db0" },
+  sportbike: { label: "Sport bike 600cc", category: "motorcycle", shape: "motorcycle", lengthM: 2.1, massKg: 190, maxPayloadKg: 150, color: "#d12a2a" },
 };
+
+export const VEHICLE_CATEGORIES: { id: VehicleCategory; label: string }[] = [
+  { id: "car", label: "Car" },
+  { id: "pickup", label: "Pickup" },
+  { id: "jeepney", label: "Jeepney" },
+  { id: "motorcycle", label: "Motorbike" },
+];
+
+export const vehiclesIn = (category: VehicleCategory): VehicleId[] =>
+  (Object.keys(VEHICLES) as VehicleId[]).filter((id) => VEHICLES[id].category === category);
 
 // Mass does not appear in v^2 / (2 * mu * g): tire grip scales with weight, so it cancels.
 // Real tires are slightly load-sensitive though (friction falls a little as load rises),
