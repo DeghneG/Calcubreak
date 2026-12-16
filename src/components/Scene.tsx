@@ -323,7 +323,7 @@ function World(props: SceneProps) {
     cam.up.copy(up);
     const driving = pov === "driver";
     const persp = cam as THREE.PerspectiveCamera;
-    const fov = driving ? 70 : 55;
+    const fov = driving ? 80 : 55;
     if (persp.fov !== fov) {
       persp.fov = fov;
       persp.updateProjectionMatrix();

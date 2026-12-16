@@ -566,17 +566,17 @@ function Cabin({ shape, phase, crash, light }: { shape: VehicleShape; phase: Pha
   const swing = phase === "done" && crash ? -38 : phase === "braking" ? -24 : phase === "done" ? -4 : null;
   return (
     <>
-      <div className={`absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b ${light ? "from-[#d9d9d4] to-[#a8a8a3]" : "from-black to-[#0b0c0e]"}`} />
+      <div className={`absolute inset-x-0 top-0 h-[3.5%] bg-gradient-to-b ${light ? "from-[#d9d9d4] to-[#a8a8a3]" : "from-black to-[#0b0c0e]"}`} />
       <div
-        className={`absolute inset-y-0 left-0 w-[16%] bg-gradient-to-r ${light ? "from-[#c4c4bf] to-[#6e6f70]" : "from-black to-[#0f1114]"}`}
-        style={{ clipPath: "polygon(0 0, 55% 0, 100% 100%, 0 100%)" }}
+        className={`absolute inset-y-0 left-0 w-[7%] bg-gradient-to-r ${light ? "from-[#c4c4bf] to-[#6e6f70]" : "from-black to-[#0f1114]"}`}
+        style={{ clipPath: "polygon(0 0, 100% 0, 25% 100%, 0 100%)" }}
       />
       <div
-        className={`absolute inset-y-0 right-0 w-[16%] bg-gradient-to-l ${light ? "from-[#c4c4bf] to-[#6e6f70]" : "from-black to-[#0f1114]"}`}
-        style={{ clipPath: "polygon(45% 0, 100% 0, 100% 100%, 0 100%)" }}
+        className={`absolute inset-y-0 right-0 w-[7%] bg-gradient-to-l ${light ? "from-[#c4c4bf] to-[#6e6f70]" : "from-black to-[#0f1114]"}`}
+        style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 75% 100%)" }}
       />
       {/* rear-view mirror: reflective glass in a dark housing */}
-      <div className="absolute left-1/2 top-[7%] h-[5.5%] w-[15%] -translate-x-1/2 rounded-b-xl border border-black bg-[#0b0c0e] p-[3px] shadow-xl">
+      <div className="absolute left-1/2 top-[3.5%] h-[4.5%] w-[11%] -translate-x-1/2 rounded-b-xl border border-black bg-[#0b0c0e] p-[3px] shadow-xl">
         <div
           className="h-full w-full rounded-b-lg"
           style={{ background: "linear-gradient(160deg,#8aa0b8 0%,#33414f 45%,#10171f 100%)" }}

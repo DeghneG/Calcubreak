@@ -67,42 +67,60 @@ function treeSpot(i: number, seed: number, sign: -1 | 1, zMin: number, zMax: num
 
 const flat = (c: string) => <meshStandardMaterial color={c} roughness={0.95} flatShading />;
 
+// Conifers: a straight trunk carrying seven drooping tiers of boughs. Each tier is a cone whose
+// rim is notched into a star so it reads as layered branches instead of a smooth party hat.
+const TIERS = 7;
+
 function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
+  const tierGeo = useMemo(() => {
+    const segs = 10;
+    const g = new THREE.ConeGeometry(1, 1.7, segs, 1, false);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      if (y < 0 && Math.hypot(x, z) > 0.01) {
+        const k = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * segs + segs) % segs;
+        const f = k % 2 ? 0.7 : 1.05; // alternate long and short bough tips
+        pos.setXYZ(i, x * f, y + (k % 2 ? 0.1 : -0.05), z * f);
+      }
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  useEffect(() => () => tierGeo.dispose(), [tierGeo]);
   const trunk = useMemo<Place>(
     () => (i, o, c) => {
       const t = treeSpot(i, seed, sign, zMin, zMax);
-      o.position.set(t.x, 0.6 * t.s, t.z);
-      o.scale.set(t.s, t.s, t.s);
+      o.position.set(t.x, 1.8 * t.s, t.z);
+      o.scale.set(t.s, t.s * 1.5, t.s);
       c.set("#4a3524");
     },
     [seed, sign, zMin, zMax],
   );
-  const cone = (yOff: number, scale: number, lum: number): Place => (i, o, c) => {
-    const t = treeSpot(i, seed, sign, zMin, zMax);
-    o.position.set(t.x, yOff * t.s, t.z);
-    o.rotation.y = t.rot;
-    o.scale.set(t.s * scale, t.s * scale, t.s * scale);
-    c.setHSL(0.31 + t.t * 0.06, 0.5, lum + t.t * 0.07);
-  };
-  const lower = useMemo(() => cone(2.4, 1, 0.14), [seed, sign, zMin, zMax]); // eslint-disable-line react-hooks/exhaustive-deps
-  const upper = useMemo(() => cone(4.1, 0.72, 0.17), [seed, sign, zMin, zMax]); // eslint-disable-line react-hooks/exhaustive-deps
-  const top = useMemo(() => cone(5.5, 0.45, 0.2), [seed, sign, zMin, zMax]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tier = useMemo<Place>(
+    () => (i, o, c) => {
+      const tree = Math.floor(i / TIERS);
+      const j = i % TIERS;
+      const t = treeSpot(tree, seed, sign, zMin, zMax);
+      const r = (1.8 - j * 0.23) * t.s * (0.9 + rnd(i, 50) * 0.2);
+      o.position.set(t.x, (1.3 + j * 0.72 + 0.85) * t.s, t.z);
+      o.rotation.set((rnd(i, 51) - 0.5) * 0.08, rnd(i, 52) * 6.28, (rnd(i, 53) - 0.5) * 0.08);
+      o.scale.set(r, t.s * 1.05, r);
+      // darker in the skirts, lighter toward the tip, alternating a little tier to tier
+      c.setHSL(0.31 + t.t * 0.06, 0.55, 0.1 + j * 0.014 + (j % 2) * 0.018 + rnd(i, 54) * 0.02);
+    },
+    [seed, sign, zMin, zMax],
+  );
   return (
     <>
       <Instances count={count} place={trunk}>
-        <cylinderGeometry args={[0.14, 0.2, 1.2, 6]} />
+        <cylinderGeometry args={[0.12, 0.22, 2.4, 6]} />
         {flat("#ffffff")}
       </Instances>
-      <Instances count={count} place={lower}>
-        <coneGeometry args={[1.5, 3.2, 7]} />
-        {flat("#ffffff")}
-      </Instances>
-      <Instances count={count} place={upper}>
-        <coneGeometry args={[1.5, 2.8, 7]} />
-        {flat("#ffffff")}
-      </Instances>
-      <Instances count={count} place={top}>
-        <coneGeometry args={[1.5, 2.4, 7]} />
+      <Instances count={count * TIERS} place={tier}>
+        <primitive object={tierGeo} attach="geometry" />
         {flat("#ffffff")}
       </Instances>
     </>
