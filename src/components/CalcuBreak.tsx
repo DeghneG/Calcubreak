@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SURFACES,
   VEHICLES,
@@ -268,6 +268,97 @@ function Readout({
   );
 }
 
+// Water droplets on the windshield: they form, swell until heavy, then run down the glass
+// leaving a thin trail. Drawn on a 2D canvas over the 3D view.
+function WindshieldDrops() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    type Drop = { x: number; y: number; r: number; vy: number; trail: number; slide: boolean; limit: number };
+    let w = 0;
+    let h = 0;
+    const spawn = (anywhere: boolean): Drop => ({
+      x: Math.random() * w,
+      y: Math.random() * h * (anywhere ? 0.85 : 0.35),
+      r: 2 + Math.random() * 3.5,
+      vy: 0,
+      trail: 0,
+      slide: false,
+      limit: 6 + Math.random() * 3,
+    });
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+    resize();
+    const drops = Array.from({ length: 60 }, () => spawn(true));
+
+    let last = performance.now();
+    let raf = 0;
+    const frame = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      ctx.clearRect(0, 0, w, h);
+      for (const d of drops) {
+        if (!reduce) {
+          if (!d.slide) {
+            d.r += dt * 0.4;
+            if (d.r > d.limit) d.slide = true;
+          } else {
+            d.vy = Math.min(d.vy + dt * (70 + d.r * 12), 200);
+            d.y += d.vy * dt;
+            d.trail = Math.min(d.trail + d.vy * dt, 160);
+            d.r = Math.max(d.r - dt * 0.25, 2.4);
+            if (d.y > h + 20) Object.assign(d, spawn(false));
+          }
+        }
+        if (d.slide && d.trail > 1) {
+          ctx.strokeStyle = "rgba(190,215,255,0.10)";
+          ctx.lineWidth = d.r * 0.7;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(d.x, d.y - d.trail);
+          ctx.lineTo(d.x, d.y);
+          ctx.stroke();
+        }
+        const rx = d.r;
+        const ry = d.r * (d.slide ? 1.35 : 1.1);
+        const g = ctx.createRadialGradient(d.x - rx * 0.3, d.y - ry * 0.3, 0, d.x, d.y, ry * 1.2);
+        g.addColorStop(0, "rgba(225,238,255,0.38)");
+        g.addColorStop(0.6, "rgba(120,150,190,0.14)");
+        g.addColorStop(1, "rgba(15,25,45,0.4)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.beginPath();
+        ctx.ellipse(d.x - rx * 0.35, d.y - ry * 0.42, rx * 0.26, ry * 0.18, -0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (!reduce) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, []);
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
+}
+
 // Windshield frame and dashboard drawn over the 3D view for the driver's seat.
 function DriverHud({
   vehicle,
@@ -276,6 +367,7 @@ function DriverHud({
   phase,
   crash,
   runKey,
+  wet,
 }: {
   vehicle: VehicleId;
   speedoRef: React.RefObject<HTMLSpanElement | null>;
@@ -283,10 +375,12 @@ function DriverHud({
   phase: Phase;
   crash: boolean;
   runKey: number;
+  wet: boolean;
 }) {
   const bike = VEHICLES[vehicle].shape === "motorcycle";
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {wet && !bike && <WindshieldDrops />}
       {/* run cues: drawn under the pillars and dash */}
       {phase === "braking" && <div className="hud-brake-vignette absolute inset-0" />}
       {phase === "done" && crash && <div key={runKey} className="hud-crash-flash absolute inset-0" />}
@@ -436,6 +530,7 @@ export default function CalcuBreak() {
             phase={phase}
             crash={impact > 0}
             runKey={runId}
+            wet={surface === "wet"}
           />
         )}
         <div className="sr-only" aria-live="polite">
