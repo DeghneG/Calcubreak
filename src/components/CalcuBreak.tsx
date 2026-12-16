@@ -4,12 +4,14 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import {
   SURFACES,
+  AVG_PERSON_KG,
   VEHICLES,
   VEHICLE_CATEGORIES,
   vehiclesIn,
   impactSpeedKmh,
   kineticEnergyKJ,
   loadFactor,
+  passengersFor,
   stoppingDistances,
   type SurfaceId,
   type VehicleCategory,
@@ -269,26 +271,44 @@ function Readout({
   );
 }
 
-// Water droplets on the windshield: they form, swell until heavy, then run down the glass
-// leaving a thin trail. Drawn on a 2D canvas over the 3D view.
-function WindshieldDrops() {
+// The windshield: water droplets that form, swell and run down the glass, plus tandem wipers
+// that sweep over them and clear what they touch. One 2D canvas over the 3D view; the geometry
+// follows the same stage the interior artwork uses, so the wipers pivot at the cowl.
+function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const wetRef = useRef(wet);
+  const wipersRef = useRef(wipers);
+  useEffect(() => {
+    wetRef.current = wet;
+    wipersRef.current = wipers;
+  }, [wet, wipers]);
+
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    type Drop = { x: number; y: number; r: number; vy: number; trail: number; slide: boolean; limit: number };
+    type Drop = {
+      x: number;
+      y: number;
+      r: number;
+      vy: number;
+      trail: number;
+      slide: boolean;
+      limit: number;
+      wait: number; // > 0: wiped clean, waiting to reform
+    };
     let w = 0;
     let h = 0;
-    const spawn = (anywhere: boolean): Drop => ({
+    const spawn = (anywhere: boolean, small = false): Drop => ({
       x: Math.random() * w,
       y: Math.random() * h * (anywhere ? 0.85 : 0.35),
-      r: 2 + Math.random() * 3.5,
+      r: small ? 1.2 : 2 + Math.random() * 3.5,
       vy: 0,
       trail: 0,
       slide: false,
       limit: 6 + Math.random() * 3,
+      wait: 0,
     });
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -303,13 +323,75 @@ function WindshieldDrops() {
     resize();
     const drops = Array.from({ length: 60 }, () => spawn(true));
 
+    // Wiper geometry in screen space (angles in degrees, counter-clockwise from +x).
+    const SWEEP = 1.3; // seconds for a full up-and-back stroke
+    const REST = 0.9; // pause between strokes
+    const ends = [
+      { x: 330, from: 4, to: 140 }, // driver-side wiper sweeps out to the left
+      { x: 870, from: 176, to: 40 }, // passenger-side wiper sweeps out to the right
+    ];
+    let phase = 0; // 0 parked, > 0 sweeping, < 0 resting
+    let prev = 0; // previous stroke progress 0..1
     let last = performance.now();
     let raf = 0;
+
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       ctx.clearRect(0, 0, w, h);
+
+      const stageW = Math.min(1.12 * w, 1.2 * h);
+      const u = stageW / 1200;
+      const stageTop = h - stageW / 3;
+      const py = stageTop + (jeep ? 160 : 178) * u;
+      const L = (jeep ? 262 : 244) * u;
+
+      // advance the wiper cycle
+      const on = wipersRef.current && !reduce;
+      if (phase === 0) {
+        if (on) phase = 1e-4;
+      } else if (phase < 0) {
+        phase += dt;
+        if (phase >= 0) phase = on ? 1e-4 : 0;
+      } else {
+        phase += dt;
+        if (phase >= SWEEP) phase = on ? -REST : 0;
+      }
+      let prog = 0;
+      if (phase > 0 && phase < SWEEP) {
+        const tri = phase < SWEEP / 2 ? phase / (SWEEP / 2) : (SWEEP - phase) / (SWEEP / 2);
+        prog = tri * tri * (3 - 2 * tri);
+      }
+
+      // wipers clear drops inside the sector they swept this frame
+      const swept = prog !== prev;
+      const lo = Math.min(prog, prev);
+      const hi = Math.max(prog, prev);
+
       for (const d of drops) {
+        if (!wetRef.current) break;
+        if (d.wait > 0) {
+          d.wait -= dt;
+          if (d.wait <= 0) Object.assign(d, spawn(true, true));
+          continue;
+        }
+        if (swept) {
+          for (const e of ends) {
+            const px = w / 2 + (e.x - 600) * u;
+            const dx = d.x - px;
+            const dy = py - d.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > L * 1.02 || dist < L * 0.12) continue;
+            const phi = (Math.atan2(dy, dx) * 180) / Math.PI;
+            const a0 = e.from + (e.to - e.from) * lo;
+            const a1 = e.from + (e.to - e.from) * hi;
+            if (phi >= Math.min(a0, a1) - 3 && phi <= Math.max(a0, a1) + 3) {
+              d.wait = 1.5 + Math.random() * 5;
+              break;
+            }
+          }
+          if (d.wait > 0) continue;
+        }
         if (!reduce) {
           if (!d.slide) {
             d.r += dt * 0.4;
@@ -349,17 +431,48 @@ function WindshieldDrops() {
         ctx.ellipse(d.x - rx * 0.35, d.y - ry * 0.42, rx * 0.26, ry * 0.18, -0.6, 0, Math.PI * 2);
         ctx.fill();
       }
-      if (!reduce) raf = requestAnimationFrame(frame);
+      prev = prog;
+
+      // draw the wipers on top of the drops
+      for (const e of ends) {
+        const px = w / 2 + (e.x - 600) * u;
+        const a = ((e.from + (e.to - e.from) * prog) * Math.PI) / 180;
+        const dx = Math.cos(a);
+        const dy = -Math.sin(a);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#0a0a0b";
+        ctx.lineWidth = Math.max(2.5, L * 0.02);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + dx * L * 0.97, py + dy * L * 0.97);
+        ctx.stroke();
+        ctx.strokeStyle = "#050506";
+        ctx.lineWidth = Math.max(4, L * 0.032);
+        ctx.beginPath();
+        ctx.moveTo(px + dx * L * 0.2, py + dy * L * 0.2);
+        ctx.lineTo(px + dx * L, py + dy * L);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px + dx * L * 0.2 - dy * 1.5, py + dy * L * 0.2 + dx * 1.5);
+        ctx.lineTo(px + dx * L - dy * 1.5, py + dy * L + dx * 1.5);
+        ctx.stroke();
+        ctx.fillStyle = "#1a1c20";
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(3.5, L * 0.025), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, []);
+  }, [jeep]);
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
 }
-
 // Windshield frame and dashboard drawn over the 3D view for the driver's seat.
 function DriverHud({
   vehicle,
@@ -369,6 +482,7 @@ function DriverHud({
   crash,
   runKey,
   wet,
+  wipers,
 }: {
   vehicle: VehicleId;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -377,12 +491,13 @@ function DriverHud({
   crash: boolean;
   runKey: number;
   wet: boolean;
+  wipers: boolean;
 }) {
   const spec = VEHICLES[vehicle];
   const bike = spec.shape === "motorcycle";
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      {wet && !bike && <WindshieldDrops />}
+      {!bike && <Windshield wet={wet} wipers={wipers} jeep={spec.shape === "jeepney"} />}
       {/* run cues: drawn under the cabin so pillars and dash stay in front */}
       {phase === "braking" && <div className="hud-brake-vignette absolute inset-0" />}
       {phase === "done" && crash && <div key={runKey} className="hud-crash-flash absolute inset-0" />}
@@ -424,7 +539,8 @@ export default function CalcuBreak() {
   const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
   const [surface, setSurface] = useState<SurfaceId>("wet");
   const [speedKmh, setSpeedKmh] = useState(60);
-  const [payloadKg, setPayloadKg] = useState(100);
+  const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
+  const [wipers, setWipers] = useState(false);
   const [reactionS, setReactionS] = useState(1.5);
   const [obstacleM, setObstacleM] = useState(40);
   const [showGhost, setShowGhost] = useState(true);
@@ -445,13 +561,28 @@ export default function CalcuBreak() {
     if (VEHICLES[vehicle].category !== c) selectVehicle(vehiclesIn(c)[0]);
   };
   const selectVehicle = (id: VehicleId) => {
+    const next = VEHICLES[id];
+    const changed = next.category !== VEHICLES[vehicle].category;
     setVehicle(id);
-    setPayloadKg((p) => Math.min(p, VEHICLES[id].maxPayloadKg));
+    setPayloadKg((p) => {
+      if (next.category === "jeepney") {
+        const unit = AVG_PERSON_KG;
+        const cap = Math.floor(next.maxPayloadKg / unit) * unit;
+        return Math.min(changed ? 8 * unit : Math.round(p / unit) * unit, cap);
+      }
+      return Math.min(changed ? 100 : p, next.maxPayloadKg);
+    });
     setRunId(0);
   };
 
   const spec = VEHICLES[vehicle];
-  const massKg = spec.massKg + payloadKg;
+  const isJeep = spec.category === "jeepney";
+  // Jeepney load is whole passengers (average person weight each); other vehicles use 50 kg steps.
+  const payStep = isJeep ? AVG_PERSON_KG : 50;
+  const payMax = isJeep ? Math.floor(spec.maxPayloadKg / AVG_PERSON_KG) * AVG_PERSON_KG : spec.maxPayloadKg;
+  const payload = Math.min(payloadKg, payMax);
+  const people = passengersFor(payload);
+  const massKg = spec.massKg + payload;
   const baseMu = SURFACES[surface].mu;
   const mu = baseMu * loadFactor(massKg); // load-sensitive tire grip
   const input = { speedKmh, mu, reactionS };
@@ -473,6 +604,7 @@ export default function CalcuBreak() {
           surface={surface}
           speedKmh={speedKmh}
           massKg={massKg}
+          passengers={isJeep ? people : 0}
           reactionS={reactionS}
           obstacleM={obstacleM}
           showGhost={showGhost}
@@ -502,6 +634,7 @@ export default function CalcuBreak() {
             crash={impact > 0}
             runKey={runId}
             wet={surface === "wet"}
+            wipers={wipers}
           />
         )}
         <div className="sr-only" aria-live="polite">
@@ -623,25 +756,33 @@ export default function CalcuBreak() {
                 ))}
               </div>
             </div>
-            <Fader
-              label="Passengers & cargo"
-              value={Math.min(payloadKg, spec.maxPayloadKg)}
-              unit="kg"
-              min={0}
-              max={spec.maxPayloadKg}
-              step={50}
-              onChange={edit(setPayloadKg)}
-            />
+            <div>
+              <Fader
+                label={isJeep ? "Passengers" : "Passengers & cargo"}
+                value={payload}
+                unit="kg"
+                min={0}
+                max={payMax}
+                step={payStep}
+                onChange={edit(setPayloadKg)}
+              />
+              <p className="engrave !text-[9.5px]">
+                {isJeep
+                  ? `${people} passenger${people === 1 ? "" : "s"} × ${AVG_PERSON_KG} kg average`
+                  : `about ${people} ${people === 1 ? "person" : "people"} at ${AVG_PERSON_KG} kg average`}
+              </p>
+            </div>
             <Fader label="Obstacle distance" value={obstacleM} unit="m" min={10} max={120} step={5} onChange={edit(setObstacleM)} />
           </div>
         </Module>
 
         {/* Switch bank */}
         <Module title="Systems">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             <Toggle label="Dry-road ghost" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle label="Slow motion" checked={slowMo} onChange={setSlowMo} />
             <Toggle label="Gap close-up (chase)" checked={closeUp} onChange={setCloseUp} />
+            <Toggle label="Wipers" checked={wipers} onChange={setWipers} />
           </div>
         </Module>
 

@@ -5,6 +5,7 @@ import { Html } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Vehicle } from "./Vehicles";
+import Scenery from "./Scenery";
 import {
   SURFACES,
   VEHICLES,
@@ -26,6 +27,7 @@ export type SceneProps = {
   surface: SurfaceId;
   speedKmh: number;
   massKg: number; // total mass: kerb + payload
+  passengers: number; // visible people (jeepney only)
   reactionS: number;
   obstacleM: number;
   showGhost: boolean;
@@ -56,7 +58,7 @@ function Road({ surface }: { surface: SurfaceId }) {
     <group>
       <mesh position={[0, -0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[900, 500]} />
-        <meshStandardMaterial color="#17211b" roughness={1} />
+        <meshStandardMaterial color="#1a2a1d" roughness={1} />
       </mesh>
       <mesh position={[100, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[340, ROAD_W]} />
@@ -183,7 +185,7 @@ function Barrier({ x }: { x: number }) {
 }
 
 function World(props: SceneProps) {
-  const { vehicle, surface, speedKmh, massKg, reactionS, obstacleM, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, obstacleM, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
   const lf = loadFactor(massKg);
   const main: BrakeInput = { speedKmh, mu: SURFACES[surface].mu * lf, reactionS };
@@ -364,6 +366,7 @@ function World(props: SceneProps) {
       <directionalLight position={[-12, 10, 22]} intensity={0.9} />
 
       <Road surface={surface} />
+      <Scenery hideNearRight={pov === "side"} />
       {surface === "wet" && <Rain />}
       <Barrier x={obstacleM} />
 
@@ -398,12 +401,12 @@ function World(props: SceneProps) {
       </group>
 
       <group ref={mainRef} position={[0, 0, MAIN_Z]}>
-        <Vehicle type={vehicle} color={VEHICLES[vehicle].color} rig={mainRig} />
+        <Vehicle type={vehicle} color={VEHICLES[vehicle].color} rig={mainRig} passengers={passengers} />
       </group>
 
       {showGhost && surface !== "dry" && (
         <group ref={ghostRef} position={[0, 0, GHOST_Z]}>
-          <Vehicle type={vehicle} color="#9aa4ad" opacity={0.4} rig={ghostRig} />
+          <Vehicle type={vehicle} color="#9aa4ad" opacity={0.4} rig={ghostRig} passengers={passengers} />
         </group>
       )}
     </>

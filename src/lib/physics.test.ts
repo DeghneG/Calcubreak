@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  AVG_PERSON_KG,
   REF_MASS_KG,
   impactSpeedKmh,
   kineticEnergyKJ,
   loadFactor,
+  passengersFor,
   positionAt,
   speedAtKmh,
   stoppingDistances,
@@ -112,5 +114,13 @@ describe("mass effects", () => {
     expect(loadFactor(3000)).toBeLessThan(1);
     expect(loadFactor(3000)).toBeCloseTo(0.933, 3); // 2^-0.1
     expect(loadFactor(750)).toBeGreaterThan(1);
+  });
+});
+
+describe("passengers", () => {
+  it("converts payload to a head count using the average person weight", () => {
+    expect(passengersFor(0)).toBe(0);
+    expect(passengersFor(AVG_PERSON_KG * 12)).toBe(12);
+    expect(passengersFor(AVG_PERSON_KG * 12 + 20)).toBe(12);
   });
 });

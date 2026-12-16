@@ -171,9 +171,6 @@ function CarDash({ color, pickup, braking, reacting }: { color: string; pickup: 
       )}
       <path d={`M 150 ${hoodTop + 8} C 330 ${hoodTop - 6} 480 ${hoodTop - 10} 600 ${hoodTop - 10}`} fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="3" strokeLinecap="round" />
       <path d="M 130 176 L 1070 176 L 1100 192 L 100 192 Z" fill="#050506" />
-      {/* parked wipers */}
-      <path d="M 330 178 L 560 160" stroke="#0a0a0b" strokeWidth="5" strokeLinecap="round" />
-      <path d="M 870 178 L 640 160" stroke="#0a0a0b" strokeWidth="5" strokeLinecap="round" />
 
       {/* side mirrors */}
       {[0, 1].map((i) => (

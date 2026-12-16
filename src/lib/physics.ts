@@ -41,8 +41,8 @@ export const VEHICLES: Record<
     color: string; // paint colour in the 3D scene
   }
 > = {
-  jeepney: { label: "Traditional jeepney", category: "jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 2000, color: "#2f7f79" },
-  modernJeepney: { label: "Modern jeepney", category: "jeepney", shape: "jeepney", lengthM: 7.6, massKg: 3500, maxPayloadKg: 2200, color: "#2b5fa8" },
+  jeepney: { label: "Traditional jeepney", category: "jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 1400, color: "#2f7f79" },
+  modernJeepney: { label: "Modern jeepney", category: "jeepney", shape: "jeepney", lengthM: 7.6, massKg: 3500, maxPayloadKg: 1800, color: "#2b5fa8" },
   vios: { label: "Toyota Vios", category: "car", shape: "sedan", lengthM: 4.4, massKg: 1100, maxPayloadKg: 400, color: "#3b6aa0" },
   corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.6, massKg: 1300, maxPayloadKg: 450, color: "#e1e5ea" },
   camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.9, massKg: 1550, maxPayloadKg: 450, color: "#9b2335" },
@@ -61,6 +61,11 @@ export const VEHICLE_CATEGORIES: { id: VehicleCategory; label: string }[] = [
 
 export const vehiclesIn = (category: VehicleCategory): VehicleId[] =>
   (Object.keys(VEHICLES) as VehicleId[]).filter((id) => VEHICLES[id].category === category);
+
+// Average adult body mass, used to turn passengers into kilograms (and back). 62 kg is the
+// commonly cited world average for adults; the real figure varies a lot by country.
+export const AVG_PERSON_KG = 62;
+export const passengersFor = (payloadKg: number): number => Math.round(payloadKg / AVG_PERSON_KG);
 
 // Mass does not appear in v^2 / (2 * mu * g): tire grip scales with weight, so it cancels.
 // Real tires are slightly load-sensitive though (friction falls a little as load rises),

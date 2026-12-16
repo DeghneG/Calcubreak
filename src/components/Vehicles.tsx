@@ -348,7 +348,82 @@ function Pickup({ len, mats }: { len: number; mats: Mats }) {
   );
 }
 
-function Jeepney({ len, mats }: { len: number; mats: Mats }) {
+const CLOTHES = ["#c8452d", "#2f7f79", "#f2b33d", "#4a6fa5", "#8e4a8a", "#e8e8ec", "#5d8a3c", "#d9772b"];
+const SKIN = ["#e8bf9b", "#d9a577", "#c68a5c", "#a96c43", "#8a5434"];
+const HAIR = ["#15110e", "#241812", "#3a2a1c", "#0e0e10"];
+
+function Person({
+  x,
+  y,
+  z,
+  i,
+  mats,
+  full = false,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  i: number;
+  mats: Mats;
+  full?: boolean;
+}) {
+  const cloth = CLOTHES[(i * 5 + 3) % CLOTHES.length];
+  const skin = SKIN[(i * 3 + 1) % SKIN.length];
+  const hair = HAIR[(i * 7) % HAIR.length];
+  const lean = ((i * 37) % 7) / 7 - 0.5; // slight variety in posture
+  return (
+    <group position={[x, y, z]} rotation={[0, 0, lean * 0.12]}>
+      {full && (
+        <mesh position={[0, 0.4, 0]}>
+          <boxGeometry args={[0.2, 0.8, 0.3]} />
+          {mats.paintOf("#27303b")}
+        </mesh>
+      )}
+      <mesh position={[0, full ? 1.08 : 0.28, 0]}>
+        <boxGeometry args={[0.42, 0.52, 0.26]} />
+        {mats.paintOf(cloth)}
+      </mesh>
+      <mesh position={[0, full ? 1.5 : 0.7, 0]}>
+        <sphereGeometry args={[0.115, 14, 12]} />
+        {mats.paintOf(skin)}
+      </mesh>
+      <mesh position={[0, full ? 1.54 : 0.74, -0.012]} scale={[1, 0.75, 1]}>
+        <sphereGeometry args={[0.122, 14, 10]} />
+        {mats.paintOf(hair)}
+      </mesh>
+    </group>
+  );
+}
+
+// Seated along both benches (front to back, alternating sides), then the overflow hangs on the
+// rear step and stands in the aisle. Count comes from payload kg / average person weight.
+function Passengers({ count, cabinLen, mats, len }: { count: number; cabinLen: number; mats: Mats; len: number }) {
+  const pitch = 0.46;
+  const perSide = Math.max(1, Math.floor((cabinLen - 0.9) / pitch));
+  const seats = perSide * 2;
+  const people: React.ReactNode[] = [];
+  for (let n = 0; n < count; n++) {
+    if (n < seats) {
+      const k = Math.floor(n / 2);
+      const side = n % 2 ? 1 : -1;
+      const x = -(1.7 + 0.5) - k * pitch;
+      people.push(<Person key={n} i={n} x={x} y={1.05} z={side * 0.64} mats={mats} />);
+    } else {
+      const e = n - seats;
+      if (e < 3) {
+        people.push(<Person key={n} i={n} full x={-len - 0.16} y={0.47} z={(e - 1) * 0.55} mats={mats} />);
+      } else {
+        const a = e - 3;
+        people.push(
+          <Person key={n} i={n} x={-(2.4 + (a % 8) * 0.55)} y={1.0} z={a % 2 ? 0.2 : -0.2} mats={mats} />,
+        );
+      }
+    }
+  }
+  return <>{people}</>;
+}
+
+function Jeepney({ len, mats, passengers }: { len: number; mats: Mats; passengers: number }) {
   const W = 2.0;
   const cabinLen = len - 1.7;
   const cabinC = -(1.7 + cabinLen / 2);
@@ -374,15 +449,45 @@ function Jeepney({ len, mats }: { len: number; mats: Mats }) {
   return (
     <>
       <mesh geometry={hood}>{mats.paint}</mesh>
-      {/* passenger body: lower panel, window band, roof */}
-      <mesh position={[cabinC, 1.0, 0]}>
-        <boxGeometry args={[cabinLen, 0.9, W]} />
+      {/* passenger body: hollow, open sides above the waist rail so people are visible */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[cabinC, 1.0, s * (W / 2 - 0.04)]}>
+            <boxGeometry args={[cabinLen, 0.9, 0.08]} />
+            {mats.paint}
+          </mesh>
+          <mesh position={[cabinC, 0.78, s * (W / 2 + 0.01)]}>
+            <boxGeometry args={[cabinLen + 0.02, 0.14, 0.04]} />
+            {mats.paintOf("#f2b33d")}
+          </mesh>
+          <mesh position={[cabinC, 1.3, s * (W / 2 + 0.01)]}>
+            <boxGeometry args={[cabinLen + 0.02, 0.05, 0.04]} />
+            {mats.paintOf("#f2b33d")}
+          </mesh>
+          {/* bench and backrest */}
+          <mesh position={[cabinC, 1.0, s * 0.66]}>
+            <boxGeometry args={[cabinLen - 0.5, 0.08, 0.44]} />
+            {mats.paintOf("#7b5a3a")}
+          </mesh>
+          <mesh position={[cabinC, 1.27, s * 0.89]}>
+            <boxGeometry args={[cabinLen - 0.5, 0.42, 0.05]} />
+            {mats.paintOf("#6a4c30")}
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-1.74, 1.0, 0]}>
+        <boxGeometry args={[0.08, 0.9, W]} />
         {mats.paint}
       </mesh>
-      <mesh position={[cabinC, 1.75, 0]}>
-        <boxGeometry args={[cabinLen - 0.1, 0.62, W - 0.06]} />
-        {mats.glass}
+      <mesh position={[cabinC, 0.64, 0]}>
+        <boxGeometry args={[cabinLen, 0.08, W - 0.1]} />
+        {mats.dark}
       </mesh>
+      <mesh position={[cabinC, 2.05, 0]}>
+        <boxGeometry args={[cabinLen - 0.1, 0.04, W - 0.1]} />
+        {mats.paintOf("#d8d0bd")}
+      </mesh>
+      <Passengers count={passengers} cabinLen={cabinLen} mats={mats} len={len} />
       {pillars.map((x) => (
         <mesh key={x} position={[x, 1.75, 0]}>
           <boxGeometry args={[0.09, 0.64, W + 0.02]} />
@@ -400,15 +505,6 @@ function Jeepney({ len, mats }: { len: number; mats: Mats }) {
           {mats.chrome}
         </mesh>
       ))}
-      {/* stripes */}
-      <mesh position={[cabinC, 0.78, 0]}>
-        <boxGeometry args={[cabinLen + 0.02, 0.14, W + 0.02]} />
-        {mats.paintOf("#f2b33d")}
-      </mesh>
-      <mesh position={[cabinC, 1.3, 0]}>
-        <boxGeometry args={[cabinLen + 0.02, 0.05, W + 0.02]} />
-        {mats.paintOf("#f2b33d")}
-      </mesh>
       {/* windshield */}
       <mesh position={[-1.74, 1.78, 0]}>
         <boxGeometry args={[0.07, 0.66, W - 0.2]} />
@@ -460,7 +556,6 @@ function Jeepney({ len, mats }: { len: number; mats: Mats }) {
     </>
   );
 }
-
 function Motorcycle({ len, color, mats }: { len: number; color: string; mats: Mats }) {
   const fx = -0.42; // front axle
   const rx = -(len - 0.42); // rear axle
@@ -562,11 +657,13 @@ export function Vehicle({
   color,
   opacity = 1,
   rig,
+  passengers = 0,
 }: {
   type: VehicleId;
   color: string;
   opacity?: number;
   rig?: VehicleRig;
+  passengers?: number;
 }) {
   const { lengthM: len, shape } = VEHICLES[type];
   const t = opacity < 1;
@@ -655,7 +752,7 @@ export function Vehicle({
       </mesh>
       {shape === "sedan" && <Sedan len={len} id={type} mats={mats} />}
       {shape === "pickup" && <Pickup len={len} mats={mats} />}
-      {shape === "jeepney" && <Jeepney len={len} mats={mats} />}
+      {shape === "jeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
       {shape === "motorcycle" && <Motorcycle len={len} color={color} mats={mats} />}
     </group>
     </RigContext.Provider>
