@@ -275,24 +275,39 @@ function Strip({ a, b, z, t = 0.04, d = 0.04, children }: { a: Pt; b: Pt; z: num
   );
 }
 
+const WX = [-0.95, -3.65]; // Corolla axle positions
+
 function Corolla({ len, mats }: { len: number; mats: Mats }) {
   const W = 1.78;
   const { lower, glass, roof, grille, grilleTex, plateTex } = useMemo(() => {
+    // Side profile with real wheel arches cut into the sill (wheelbase 2.7 m).
+    const arch = (cx: number): Pt[] => {
+      const R = 0.42;
+      const pts: Pt[] = [[cx - R, 0.28], [cx - R, 0.33]];
+      for (let i = 1; i < 12; i++) {
+        const t = Math.PI - (i * Math.PI) / 12;
+        pts.push([cx + R * Math.cos(t), 0.33 + R * Math.sin(t)]);
+      }
+      pts.push([cx + R, 0.33], [cx + R, 0.28]);
+      return pts;
+    };
     const lowerG = extrude(
       [
-        [0, 0.34],
+        [0, 0.4],
         [0, 0.62],
-        [-0.1, 0.78],
-        [-0.55, 0.91],
-        [-1.2, 0.98],
-        [-2.6, 1.0],
-        [-len + 0.5, 1.01],
-        [-len + 0.12, 0.95],
+        [-0.06, 0.76],
+        [-0.3, 0.84],
+        [-0.9, 0.9],
+        [-1.25, 0.96],
+        [-2.6, 0.98],
+        [-len + 0.45, 0.99],
+        [-len + 0.12, 0.96],
         [-len, 0.9],
         [-len, 0.5],
         [-len + 0.1, 0.36],
         [-len + 0.5, 0.28],
-        [-0.6, 0.28],
+        ...arch(WX[1]),
+        ...arch(WX[0]),
         [-0.05, 0.34],
       ],
       W - 0.1,
@@ -300,31 +315,29 @@ function Corolla({ len, mats }: { len: number; mats: Mats }) {
     );
     const glassG = extrude(
       [
-        [-1.15, 1.04],
-        [-1.75, 1.42],
-        [-2.4, 1.465],
-        [-3.1, 1.42],
-        [-3.7, 1.27],
-        [-len + 0.5, 1.09],
-        [-len + 0.5, 1.04],
+        [-1.15, 1.0],
+        [-1.75, 1.4],
+        [-2.35, 1.445],
+        [-3.0, 1.41],
+        [-3.45, 1.28],
+        [-3.85, 1.02],
       ],
       W - 0.3,
       0.03,
     );
+    // solid body-coloured roof cap so the roof reads as metal, not a glass slab
     const roofG = extrude(
       [
-        [-1.75, 1.435],
-        [-2.4, 1.48],
-        [-3.1, 1.435],
-        [-3.7, 1.285],
-        [-4.0, 1.17],
-        [-4.0, 1.1],
-        [-3.7, 1.215],
-        [-3.1, 1.365],
-        [-2.4, 1.41],
-        [-1.75, 1.365],
+        [-1.72, 1.44],
+        [-2.35, 1.485],
+        [-3.0, 1.45],
+        [-3.47, 1.31],
+        [-3.47, 1.24],
+        [-3.0, 1.375],
+        [-2.35, 1.41],
+        [-1.72, 1.37],
       ],
-      W - 0.34,
+      W - 0.2,
       0.02,
     );
     // lower grille: a trapezoid in the z-y plane, extruded forward and turned to face +x
@@ -387,7 +400,7 @@ function Corolla({ len, mats }: { len: number; mats: Mats }) {
   );
 
   const sideZ = W / 2 + 0.003;
-  const wx = [-0.81, -3.75];
+  const wx = WX;
   const bz = W / 2 - 0.16; // B-pillar / window-frame depth
 
   return (
@@ -403,14 +416,14 @@ function Corolla({ len, mats }: { len: number; mats: Mats }) {
             <boxGeometry args={[0.1, 0.4, 0.05]} />
             {mats.dark}
           </mesh>
-          <Strip a={[-1.15, 1.05]} b={[-1.75, 1.43]} z={s * (bz + 0.01)} t={0.05} d={0.05}>
+          <Strip a={[-1.15, 1.02]} b={[-1.75, 1.4]} z={s * (bz + 0.01)} t={0.05} d={0.05}>
             {mats.dark}
           </Strip>
-          <Strip a={[-3.7, 1.28]} b={[-len + 0.5, 1.09]} z={s * (bz + 0.01)} t={0.045} d={0.05}>
+          <Strip a={[-3.45, 1.28]} b={[-3.85, 1.03]} z={s * (bz + 0.01)} t={0.045} d={0.05}>
             {mats.dark}
           </Strip>
-          <mesh position={[-2.65, 1.05, s * (bz + 0.02)]}>
-            <boxGeometry args={[3.1, 0.018, 0.03]} />
+          <mesh position={[-2.55, 1.025, s * (bz + 0.02)]}>
+            <boxGeometry args={[2.6, 0.018, 0.03]} />
             {mats.chrome}
           </mesh>
           {/* door shut lines, handles, black sill */}
@@ -427,7 +440,7 @@ function Corolla({ len, mats }: { len: number; mats: Mats }) {
             </mesh>
           ))}
           <mesh position={[-2.3, 0.3, s * (W / 2 - 0.02)]}>
-            <boxGeometry args={[2.0, 0.09, 0.05]} />
+            <boxGeometry args={[1.8, 0.09, 0.05]} />
             {mats.dark}
           </mesh>
         </group>

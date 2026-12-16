@@ -109,77 +109,94 @@ function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number;
   );
 }
 
+// Broad-leaf shade trees: a thick flared trunk that forks into three limbs, carrying a layered
+// canopy of eleven foliage clumps (lighter on top, darker underneath), in four leaf colours.
+const CLUMPS = 11;
+const LIMB_DIRS = [0, 2.1, 4.2];
+
+function species(t: number, up: boolean) {
+  // [hue, sat, light on top]
+  const sp = t < 0.25 ? [0.24, 0.8, 0.4] : t < 0.5 ? [0.38, 0.65, 0.23] : t < 0.75 ? [0.32, 0.55, 0.3] : [0.19, 0.6, 0.28];
+  return { h: sp[0], s: sp[1], l: sp[2] * (up ? 1 : 0.62) };
+}
+
 function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
   const trunk = useMemo<Place>(
     () => (i, o, c) => {
       const t = treeSpot(i, seed, sign, zMin, zMax);
-      o.position.set(t.x, 1.1 * t.s, t.z);
-      o.scale.set(t.s, t.s * 1.1, t.s);
-      c.set("#5b4331");
+      const k = 0.85 + t.s * 0.45;
+      o.position.set(t.x, 1.7 * k, t.z);
+      o.scale.set(k, k, k);
+      c.set("#5a4130");
     },
     [seed, sign, zMin, zMax],
   );
-  const crown = (dx: number, dy: number, dz: number, sc: number): Place => (i, o, c) => {
-    const t = treeSpot(i, seed, sign, zMin, zMax);
-    o.position.set(t.x + dx * t.s, dy * t.s, t.z + dz * t.s);
-    o.rotation.y = t.rot;
-    o.scale.set(t.s * sc, t.s * sc * 0.9, t.s * sc);
-    c.setHSL(0.24 + t.t * 0.1, 0.45, 0.17 + t.t * 0.1);
-  };
-  const a = useMemo(() => crown(0, 3.5, 0, 1.5), [seed, sign, zMin, zMax]); // eslint-disable-line react-hooks/exhaustive-deps
-  const b = useMemo(() => crown(0.9, 3.0, 0.4, 1.0), [seed, sign, zMin, zMax]); // eslint-disable-line react-hooks/exhaustive-deps
-  const d = useMemo(() => crown(-0.8, 3.1, -0.5, 1.1), [seed, sign, zMin, zMax]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <>
-      <Instances count={count} place={trunk}>
-        <cylinderGeometry args={[0.18, 0.28, 2.2, 6]} />
-        {flat("#ffffff")}
-      </Instances>
-      {[a, b, d].map((p, k) => (
-        <Instances key={k} count={count} place={p}>
-          <icosahedronGeometry args={[1, 1]} />
-          {flat("#ffffff")}
-        </Instances>
-      ))}
-    </>
-  );
-}
-
-// Coconut palms: a slim trunk with six drooping fronds each.
-function Palms({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
-  const trunk = useMemo<Place>(
+  const limb = useMemo<Place>(
     () => (i, o, c) => {
-      const t = treeSpot(i, seed, sign, zMin, zMax);
-      const h = 5.5 + t.t * 2.5;
-      o.position.set(t.x, h / 2, t.z);
-      o.rotation.z = (t.rot - Math.PI) * 0.03;
-      o.scale.set(t.s * 0.8, h / 6, t.s * 0.8);
-      c.set("#7a6248");
-    },
-    [seed, sign, zMin, zMax],
-  );
-  const fronds = useMemo<Place>(
-    () => (i, o, c) => {
-      const tree = Math.floor(i / 6);
-      const f = i % 6;
+      const tree = Math.floor(i / 3);
+      const j = i % 3;
       const t = treeSpot(tree, seed, sign, zMin, zMax);
-      const h = 5.5 + t.t * 2.5;
-      const yaw = (f / 6) * Math.PI * 2 + t.rot;
-      o.position.set(t.x + Math.cos(yaw) * 0.9 * t.s, h - 0.15 - 0.2 * t.s, t.z + Math.sin(yaw) * 0.9 * t.s);
-      o.rotation.set(0, -yaw, -0.45, "YXZ");
-      o.scale.set(t.s, 1, t.s);
-      c.setHSL(0.3 + t.t * 0.05, 0.55, 0.2 + (f % 2) * 0.05);
+      const k = 0.85 + t.s * 0.45;
+      const a = t.rot + LIMB_DIRS[j];
+      const tilt = 0.5 + rnd(tree * 3 + j, 21) * 0.25;
+      const d = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      const len = 2.6 * k;
+      o.position.set(t.x + d.x * len * 0.5, 3.0 * k + d.y * len * 0.5, t.z + d.z * len * 0.5);
+      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      o.scale.set(k, len, k);
+      c.set("#5f4632");
+    },
+    [seed, sign, zMin, zMax],
+  );
+  const clump = useMemo<Place>(
+    () => (i, o, c) => {
+      const tree = Math.floor(i / CLUMPS);
+      const n = i % CLUMPS;
+      const t = treeSpot(tree, seed, sign, zMin, zMax);
+      const k = 0.85 + t.s * 0.45;
+      const j = (q: number) => (rnd(tree * CLUMPS + n, 30 + q) - 0.5) * 0.7;
+      let r: number, h: number, sc: number, ang: number;
+      if (n < 6) {
+        // wide lower skirt of clumps
+        ang = (n / 6) * Math.PI * 2 + t.rot;
+        r = 2.1 + j(1);
+        h = 4.5 + j(2) * 0.8;
+        sc = 1.45 + j(3) * 0.4;
+      } else if (n < 10) {
+        ang = ((n - 6) / 4) * Math.PI * 2 + t.rot + 0.7;
+        r = 1.0 + j(1) * 0.6;
+        h = 5.7 + j(2) * 0.6;
+        sc = 1.4 + j(3) * 0.3;
+      } else {
+        ang = 0;
+        r = 0;
+        h = 6.5;
+        sc = 1.2;
+      }
+      o.position.set(t.x + Math.cos(ang) * r * k, h * k, t.z + Math.sin(ang) * r * k);
+      o.rotation.set(rnd(i, 40) * 0.4, rnd(i, 41) * 6.28, rnd(i, 42) * 0.4);
+      o.scale.set(sc * k, sc * k * 0.78, sc * k);
+      const up = n >= 6;
+      const sp = species(t.t, true);
+      const dark = species(t.t, false);
+      // lower skirt is shaded, upper clumps catch the light, with per-clump variation
+      const l = (up ? sp.l : dark.l) * (0.9 + rnd(i, 43) * 0.3) + (n === 10 ? 0.05 : 0);
+      c.setHSL(sp.h + (rnd(i, 44) - 0.5) * 0.03, sp.s, l);
     },
     [seed, sign, zMin, zMax],
   );
   return (
     <>
       <Instances count={count} place={trunk}>
-        <cylinderGeometry args={[0.16, 0.24, 6, 6]} />
+        <cylinderGeometry args={[0.2, 0.45, 3.4, 8]} />
         {flat("#ffffff")}
       </Instances>
-      <Instances count={count * 6} place={fronds}>
-        <boxGeometry args={[2.6, 0.05, 0.55]} />
+      <Instances count={count * 3} place={limb}>
+        <cylinderGeometry args={[0.07, 0.14, 1, 6]} />
+        {flat("#ffffff")}
+      </Instances>
+      <Instances count={count * CLUMPS} place={clump}>
+        <icosahedronGeometry args={[1, 1]} />
         {flat("#ffffff")}
       </Instances>
     </>
@@ -307,7 +324,7 @@ export default function Scenery({ hideNearRight, wet }: { hideNearRight: boolean
       {/* near left (-z) and far both sides: always visible */}
       <Pines count={14} seed={1} sign={-1} zMin={9.5} zMax={13} />
       <RoundTrees count={12} seed={2} sign={-1} zMin={9.5} zMax={13.5} />
-      <Palms count={12} seed={3} sign={-1} zMin={9} zMax={13} />
+      <RoundTrees count={10} seed={3} sign={-1} zMin={14} zMax={20} />
       <Pines count={70} seed={4} sign={1} zMin={46} zMax={120} />
       <Pines count={70} seed={5} sign={-1} zMin={46} zMax={120} />
       <RoundTrees count={40} seed={6} sign={1} zMin={44} zMax={110} />
@@ -318,7 +335,7 @@ export default function Scenery({ hideNearRight, wet }: { hideNearRight: boolean
       <group visible={!hideNearRight}>
         <Pines count={12} seed={7} sign={1} zMin={9.5} zMax={13} />
         <RoundTrees count={10} seed={8} sign={1} zMin={9.5} zMax={13.5} />
-        <Palms count={10} seed={9} sign={1} zMin={9} zMax={13} />
+        <RoundTrees count={8} seed={9} sign={1} zMin={14} zMax={20} />
       </group>
     </group>
   );
