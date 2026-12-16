@@ -13,7 +13,7 @@ type Props = {
   shape: VehicleShape;
   color: string;
   /** Toyota sedans get a grey headliner and their own dash. */
-  model?: "corolla" | "vios";
+  model?: "corolla" | "vios" | "camry";
   phase: Phase;
   crash: boolean;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -244,7 +244,9 @@ function CarDash({ color, pickup, braking, reacting }: { color: string; pickup: 
 // Modelled on the real cabin: charcoal soft-touch dash with a silver trim line, a 7-inch
 // digital cluster, a floating 9-inch screen, slim vents and a flat-bottom leather wheel.
 
-function CorollaDash({ color, braking, reacting, vios = false }: { color: string; braking: boolean; reacting: boolean; vios?: boolean }) {
+function CorollaDash({ color, braking, reacting, model }: { color: string; braking: boolean; reacting: boolean; model: "corolla" | "vios" | "camry" }) {
+  const vios = model === "vios";
+  const camry = model === "camry";
   const hoodTop = 128;
   const hood = `M 90 190 C 280 ${hoodTop + 14} 450 ${hoodTop} 600 ${hoodTop} C 750 ${hoodTop} 920 ${hoodTop + 14} 1110 190 Z`;
   const topCurve = "M 0 196 C 160 176 330 180 410 182 L 790 182 C 870 180 1040 176 1200 196";
@@ -425,6 +427,38 @@ function CorollaDash({ color, braking, reacting, vios = false }: { color: string
       ))}
 
         </>
+      ) : camry ? (
+        <>
+      {/* Camry: black dash, wide screen, long vent strip and cognac leather trim */}
+      <defs>
+        <linearGradient id="cTan" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c98a4c" />
+          <stop offset="1" stopColor="#8f5a2c" />
+        </linearGradient>
+      </defs>
+      <path d="M 1006 246 C 1070 236 1140 238 1200 248 L 1200 342 C 1130 322 1060 326 1012 356 Z" fill="url(#cTan)" />
+      <path d="M 1006 246 C 1070 236 1140 238 1200 248" fill="none" stroke="url(#cSilver)" strokeWidth="2.6" />
+      <path d="M 1012 356 C 1060 326 1130 322 1200 342" fill="none" stroke="#2a1608" strokeOpacity="0.6" strokeWidth="2" />
+      <rect x="1014" y="206" width="94" height="26" rx="4" fill="#050607" stroke="url(#cSilver)" strokeWidth="1.6" />
+      {[0, 1, 2, 3, 4].map((k) => (
+        <line key={k} x1="1020" x2="1102" y1={212 + k * 4.4} y2={212 + k * 4.4} stroke="#23272d" strokeWidth="1.6" />
+      ))}
+      <rect x="806" y="184" width="196" height="92" rx="7" fill="#050607" stroke="#000" strokeWidth="2" />
+      <rect x="812" y="190" width="184" height="80" rx="4" fill="#0b1522" />
+      <rect x="812" y="190" width="184" height="80" rx="4" fill="url(#cScreen)" opacity="0.7" />
+      <path d="M 930 252 L 962 238 L 990 244 L 960 262 Z" fill="#8fb4d8" opacity="0.35" />
+      <rect x="816" y="194" width="176" height="7" fill="#0f2238" />
+      <text x="820" y="200" fontSize="5.5" fill="#9fc4ee" style={{ fontFamily: "var(--font-digits)" }}>4:16 PM</text>
+      <rect x="814" y="280" width="190" height="14" rx="3" fill="#06070a" stroke="url(#cSilver)" strokeWidth="1.4" />
+      <text x="868" y="291" fontSize="8" fill="#9ce0ff" style={{ fontFamily: "var(--font-digits)" }}>24</text>
+      <text x="944" y="291" fontSize="8" fill="#9ce0ff" style={{ fontFamily: "var(--font-digits)" }}>24</text>
+      <path d="M 826 322 L 840 322 L 833 311 Z" fill="#0a0a0c" stroke="#ff4b3a" strokeWidth="2" strokeLinejoin="round" />
+      <rect x="852" y="304" width="150" height="24" rx="5" fill="#06070a" stroke="url(#cSilver)" strokeWidth="1.6" />
+      {[0, 1].map((k) => (
+        <rect key={k} x={880 + k * 62} y="314" width="34" height="4" rx="2" fill="#aab2b9" />
+      ))}
+      <circle cx="778" cy="300" r="14" fill="#0b0c0e" stroke="#9aa2a9" strokeWidth="1.8" />
+        </>
       ) : (
         <>
       {/* floating 9-inch screen */}
@@ -456,6 +490,12 @@ function CorollaDash({ color, braking, reacting, vios = false }: { color: string
       {/* door panels with the silver swoosh and grab handle */}
       <path d="M 0 400 L 0 232 L 96 262 L 176 400 Z" fill="url(#cDoor)" stroke="#000" strokeWidth="2" />
       <path d="M 1200 400 L 1200 232 L 1104 262 L 1024 400 Z" fill="url(#cDoor)" stroke="#000" strokeWidth="2" />
+      {camry && (
+        <>
+          <path d="M 0 250 L 100 274 L 120 306 L 0 284 Z" fill="url(#cTan)" />
+          <path d="M 1200 250 L 1100 274 L 1080 306 L 1200 284 Z" fill="url(#cTan)" />
+        </>
+      )}
       <path d="M 8 262 C 62 300 112 350 146 400" fill="none" stroke="url(#cSilver)" strokeWidth="3.4" strokeLinecap="round" />
       <path d="M 1192 262 C 1138 300 1088 350 1054 400" fill="none" stroke="url(#cSilver)" strokeWidth="3.4" strokeLinecap="round" />
       <path d="M 18 322 L 86 344 L 84 358 L 16 338 Z" fill="#0a0a0b" stroke="#6d757c" strokeWidth="1.4" />
@@ -674,7 +714,7 @@ function Cabin({ shape, phase, crash, light }: { shape: VehicleShape; phase: Pha
 }
 
 export default function DriverInterior({ shape, color, model, phase, crash, speedoRef, gapHudRef }: Props) {
-  const corolla = model === "corolla";
+  const corolla = model === "corolla" || model === "camry";
   const bike = shape === "motorcycle";
   const jeep = shape === "jeepney";
   const braking = phase === "braking" || (phase === "done" && crash);
@@ -689,7 +729,7 @@ export default function DriverInterior({ shape, color, model, phase, crash, spee
 
   return (
     <div className="absolute inset-0" style={{ containerType: "size" }} aria-hidden>
-      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={model !== undefined} />}
+      {!bike && <Cabin shape={shape} phase={phase} crash={crash} light={model === "corolla" || model === "vios"} />}
 
       {/* fills the dash colour out to the edges when the view is wider than the stage */}
       {!bike && (
@@ -708,7 +748,7 @@ export default function DriverInterior({ shape, color, model, phase, crash, spee
         ) : jeep ? (
           <JeepneyDash color={color} braking={braking} reacting={reacting} />
         ) : model ? (
-          <CorollaDash color={color} braking={braking} reacting={reacting} vios={model === "vios"} />
+          <CorollaDash color={color} braking={braking} reacting={reacting} model={model} />
         ) : (
           <CarDash color={color} pickup={shape === "pickup"} braking={braking} reacting={reacting} />
         )}
