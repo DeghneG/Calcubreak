@@ -537,8 +537,8 @@ function DriverHud({
 }
 
 export default function CalcuBreak() {
-  const [vehicle, setVehicle] = useState<VehicleId>("corolla");
-  const [surface, setSurface] = useState<SurfaceId>("dry");
+  const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
+  const [surface, setSurface] = useState<SurfaceId>("wet");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const [wipers, setWipers] = useState(false);
@@ -547,7 +547,7 @@ export default function CalcuBreak() {
   const [showGhost, setShowGhost] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
-  const [pov, setPov] = useState<Pov>("side");
+  const [pov, setPov] = useState<Pov>("chase");
   const speedoRef = useRef<HTMLDivElement>(null);
   const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
