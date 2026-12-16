@@ -30,7 +30,7 @@ export type SceneProps = {
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
   reactionS: number;
-  obstacleM: number; // gap from the brake point to the obstacle
+  obstacleM: number; // fixed position of the obstacle, metres from the start line
   startM: number; // where on the road the driver reacts and brakes
   onPickStart: (m: number) => void;
   showGhost: boolean;
@@ -186,10 +186,10 @@ function Barrier({ x }: { x: number }) {
 const MAX_START = 100;
 
 // Click anywhere on the road to choose where braking starts. Hover previews the spot.
-function StartMarker({ startM, runId, onPick }: { startM: number; runId: number; onPick: (m: number) => void }) {
+function StartMarker({ startM, maxM, runId, onPick }: { startM: number; maxM: number; runId: number; onPick: (m: number) => void }) {
   const hover = useRef<THREE.Mesh>(null);
   const idle = runId === 0;
-  const clampM = (x: number) => Math.min(Math.max(Math.round(x), 0), MAX_START);
+  const clampM = (x: number) => Math.min(Math.max(Math.round(x), 0), Math.max(maxM, 0));
   return (
     <>
       <mesh
@@ -238,9 +238,9 @@ function StartMarker({ startM, runId, onPick }: { startM: number; runId: number;
 }
 
 function World(props: SceneProps) {
-  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, obstacleM: gapM, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
-  const obstacle = startM + gapM;
+  const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
   const lf = loadFactor(massKg);
   const main: BrakeInput = { speedKmh, mu: SURFACES[surface].mu * lf, reactionS };
@@ -435,7 +435,7 @@ function World(props: SceneProps) {
       <Scenery hideNearRight={pov === "side"} wet={surface === "wet"} />
       {surface === "wet" && <Rain />}
       <Barrier x={obstacle} />
-      <StartMarker startM={startM} runId={runId} onPick={onPickStart} />
+      <StartMarker startM={startM} maxM={Math.min(MAX_START, obstacle - 5)} runId={runId} onPick={onPickStart} />
 
       <mesh ref={skidL} visible={false}>
         <boxGeometry args={[1, 0.02, 0.18]} />

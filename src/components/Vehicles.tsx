@@ -1759,98 +1759,309 @@ function Jeepney({ len, mats, passengers }: { len: number; mats: Mats; passenger
   );
 }
 
-function Motorcycle({ len, color, mats }: { len: number; color: string; mats: Mats }) {
-  const fx = -0.42; // front axle
-  const rx = -(len - 0.42); // rear axle
-  const r = 0.32;
-  const jacket = mats.paintOf("#2f7f79");
+// Rider on a motorcycle, in the bike's x-y side plane. All points are [x, y].
+function Rider({
+  hip,
+  sh,
+  head,
+  knee,
+  foot,
+  grip,
+  helmet,
+  jacket,
+  mats,
+}: {
+  hip: Pt;
+  sh: Pt;
+  head: Pt;
+  knee: Pt;
+  foot: Pt;
+  grip: Pt;
+  helmet: string;
+  jacket: string;
+  mats: Mats;
+}) {
+  const jk = mats.paintOf(jacket);
+  const jn = mats.paintOf("#1c2733");
   return (
     <>
-      {/* wheels with thin tires */}
-      <Wheel x={fx} z={0} r={r} w={0.14} mats={mats} />
-      <Wheel x={rx} z={0} r={r} w={0.2} mats={mats} />
-      {/* fenders */}
-      <mesh position={[fx, 0.72, 0]}>
-        <boxGeometry args={[0.5, 0.04, 0.17]} />
-        {mats.paint}
+      <Strip a={hip} b={sh} z={0} t={0.3} d={0.4}>
+        {jk}
+      </Strip>
+      {/* shoulders and neck */}
+      <mesh position={[sh[0], sh[1] - 0.02, 0]}>
+        <boxGeometry args={[0.2, 0.14, 0.46]} />
+        {jk}
       </mesh>
-      <mesh position={[rx - 0.05, 0.7, 0]}>
-        <boxGeometry args={[0.6, 0.04, 0.22]} />
-        {mats.paint}
+      <mesh position={[(sh[0] + head[0]) / 2, (sh[1] + head[1]) / 2 - 0.02, 0]}>
+        <cylinderGeometry args={[0.07, 0.08, 0.2, 10]} />
+        {mats.paintOf("#d9a577")}
       </mesh>
-      {/* fork, bars, headlight */}
-      {[-0.1, 0.1].map((z) => (
-        <mesh key={z} position={[fx + 0.1, 0.72, z]} rotation={[0, 0, 0.32]}>
-          <boxGeometry args={[0.05, 0.85, 0.05]} />
-          {mats.chrome}
-        </mesh>
-      ))}
-      <mesh position={[fx + 0.28, 1.15, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.022, 0.022, 0.74, 8]} />
-        {mats.dark}
+      {/* helmet with a dark visor on the front */}
+      <mesh position={[head[0], head[1], 0]} scale={[1.05, 1.08, 0.95]}>
+        <sphereGeometry args={[0.2, 18, 14]} />
+        {mats.paintOf(helmet)}
       </mesh>
-      <mesh position={[fx + 0.28, 1.04, 0]}>
-        <sphereGeometry args={[0.14, 14, 12]} />
-        {mats.lamp}
-      </mesh>
-      {/* frame, engine, tank, seat, tail */}
-      <mesh position={[-0.95, 0.5, 0]}>
-        <boxGeometry args={[0.5, 0.4, 0.3]} />
-        {mats.dark}
-      </mesh>
-      <mesh position={[-0.82, 0.95, 0]}>
-        <boxGeometry args={[0.6, 0.27, 0.32]} />
-        {mats.paintOf(color)}
-      </mesh>
-      <mesh position={[-1.3, 0.9, 0]}>
-        <boxGeometry args={[0.6, 0.1, 0.3]} />
-        {mats.dark}
-      </mesh>
-      <mesh position={[-len + 0.28, 0.98, 0]} rotation={[0, 0, 0.18]}>
-        <boxGeometry args={[0.5, 0.14, 0.22]} />
-        {mats.paintOf(color)}
-      </mesh>
-      <mesh position={[-len + 0.0, 0.95, 0]}>
-        <boxGeometry args={[0.05, 0.1, 0.18]} />
-        {mats.red}
-      </mesh>
-      <mesh position={[rx + 0.45, 0.45, 0]}>
-        <boxGeometry args={[0.8, 0.06, 0.1]} />
-        {mats.dark}
-      </mesh>
-      <mesh position={[-1.25, 0.38, 0.2]} rotation={[0, 0, 0.05]}>
-        <cylinderGeometry args={[0.055, 0.07, 0.95, 12]} />
-        {mats.chrome}
-      </mesh>
-      {/* rider */}
-      <mesh position={[-1.05, 1.42, 0]} rotation={[0, 0, -0.35]}>
-        <boxGeometry args={[0.3, 0.62, 0.4]} />
-        {jacket}
+      <mesh position={[head[0] + 0.15, head[1] + 0.01, 0]} scale={[0.55, 0.7, 1.15]}>
+        <sphereGeometry args={[0.16, 14, 12]} />
+        {mats.glass}
       </mesh>
       {[-1, 1].map((s) => (
         <group key={s}>
-          <mesh position={[-0.7, 1.28, s * 0.25]} rotation={[0, 0, -0.18]}>
-            <boxGeometry args={[0.55, 0.1, 0.1]} />
-            {jacket}
+          <Strip a={[sh[0], sh[1] - 0.06]} b={[(sh[0] + grip[0]) / 2 + 0.02, (sh[1] + grip[1]) / 2 - 0.1]} z={s * 0.27} t={0.095} d={0.095}>
+            {jk}
+          </Strip>
+          <Strip a={[(sh[0] + grip[0]) / 2 + 0.02, (sh[1] + grip[1]) / 2 - 0.1]} b={grip} z={s * 0.285} t={0.085} d={0.085}>
+            {jk}
+          </Strip>
+          <mesh position={[grip[0], grip[1], s * 0.28]}>
+            <sphereGeometry args={[0.05, 8, 8]} />
+            {mats.dark}
           </mesh>
-          <mesh position={[-0.98, 0.9, s * 0.2]} rotation={[0, 0, 0.45]}>
-            <boxGeometry args={[0.6, 0.15, 0.15]} />
-            {mats.paintOf("#1c2733")}
-          </mesh>
-          <mesh position={[-0.75, 0.48, s * 0.2]} rotation={[0, 0, -0.1]}>
-            <boxGeometry args={[0.15, 0.5, 0.15]} />
-            {mats.paintOf("#1c2733")}
+          <Strip a={[hip[0], hip[1] - 0.03]} b={knee} z={s * 0.17} t={0.16} d={0.15}>
+            {jn}
+          </Strip>
+          <Strip a={knee} b={foot} z={s * 0.18} t={0.13} d={0.13}>
+            {jn}
+          </Strip>
+          <mesh position={[foot[0] + 0.07, foot[1] - 0.02, s * 0.18]}>
+            <boxGeometry args={[0.26, 0.1, 0.12]} />
+            {mats.dark}
           </mesh>
         </group>
       ))}
-      <mesh position={[-0.9, 1.93, 0]}>
-        <sphereGeometry args={[0.22, 16, 14]} />
-        {mats.paintOf("#f2b33d")}
+    </>
+  );
+}
+
+// Underbone (step-through) and sport motorcycles. The front end is built to read head-on: a
+// proper nose with lamp, turn signals, fork, fender and wheel, with the rider sitting well back.
+function Motorcycle({ len, color, mats, sport = false }: { len: number; color: string; mats: Mats; sport?: boolean }) {
+  const fr = sport ? 0.31 : 0.3;
+  const fx = sport ? -0.42 : -0.38;
+  const rx = -(len - (sport ? 0.42 : 0.4));
+  const rr = fr;
+  const { frontFender, rearFender, nose } = useMemo(() => {
+    const noseG = extrude(
+      [
+        [0.06, 0.8],
+        [-0.06, 0.96],
+        [-0.3, 1.06],
+        [-0.52, 1.0],
+        [-0.5, 0.5],
+        [-0.12, 0.56],
+        [0.04, 0.68],
+      ],
+      0.34,
+      0.04,
+    );
+    return {
+      frontFender: sector(fr + 0.03, fr + 0.055, 0.3, 2.4, 0.13),
+      rearFender: sector(rr + 0.035, rr + 0.06, 0.1, 1.9, 0.16),
+      nose: noseG,
+    };
+  }, [fr, rr]);
+  useEffect(
+    () => () => {
+      frontFender.dispose();
+      rearFender.dispose();
+      nose.dispose();
+    },
+    [frontFender, rearFender, nose],
+  );
+  const paint = mats.paintOf(color);
+  const amber = <meshBasicMaterial color="#ff9a1f" {...mats.base} />;
+  const head: Pt = [fx - 0.2, 1.0];
+  const hip: Pt = sport ? [-1.2, 0.86] : [-1.28, 0.9];
+
+  return (
+    <>
+      <Wheel x={fx} z={0} r={fr} w={sport ? 0.12 : 0.1} mats={mats} alloy />
+      <Wheel x={rx} z={0} r={rr} w={sport ? 0.19 : 0.12} mats={mats} alloy />
+      <mesh position={[fx, fr, 0]} geometry={frontFender}>
+        {paint}
       </mesh>
-      <mesh position={[-0.76, 1.93, 0]}>
-        <boxGeometry args={[0.1, 0.1, 0.3]} />
-        {mats.glass}
+      <mesh position={[rx, rr, 0]} geometry={rearFender}>
+        {paint}
       </mesh>
+
+      {/* fork: chrome sliders under black tubes, steering head, bar */}
+      {[-0.075, 0.075].map((z) => (
+        <group key={z}>
+          <Strip a={[fx, fr]} b={[fx - 0.09, 0.62]} z={z} t={0.045} d={0.045}>
+            {mats.chrome}
+          </Strip>
+          <Strip a={[fx - 0.09, 0.62]} b={head} z={z} t={0.05} d={0.05}>
+            {mats.dark}
+          </Strip>
+        </group>
+      ))}
+      <mesh position={[head[0] - 0.02, head[1] + 0.02, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.028, 0.028, sport ? 0.5 : 0.62, 10]} />
+        {mats.dark}
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[head[0] - 0.02, head[1] + 0.02, s * (sport ? 0.27 : 0.33)]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.024, 0.024, 0.12, 8]} />
+            {mats.dark}
+          </mesh>
+          {/* mirror on a stalk */}
+          <Strip a={[head[0] - 0.02, head[1] + 0.04]} b={[head[0] - 0.12, head[1] + 0.3]} z={s * 0.3} t={0.012} d={0.012}>
+            {mats.dark}
+          </Strip>
+          <mesh position={[head[0] - 0.12, head[1] + 0.32, s * 0.3]}>
+            <boxGeometry args={[0.03, 0.09, 0.13]} />
+            {mats.dark}
+          </mesh>
+          {/* amber turn signals */}
+          <mesh position={[fx - (sport ? 0.2 : 0.1), sport ? 0.86 : 0.98, s * 0.2]}>
+            <sphereGeometry args={[0.035, 8, 8]} />
+            {amber}
+          </mesh>
+        </group>
+      ))}
+
+      {sport ? (
+        <>
+          {/* full fairing nose with twin lamps and a screen */}
+          <mesh geometry={nose} position={[fx + 0.0, 0, 0]}>
+            {paint}
+          </mesh>
+          {[-1, 1].map((s) => (
+            <mesh key={s} position={[fx + 0.065, 0.86, s * 0.1]} rotation={[0, 0, 0.6]}>
+              <boxGeometry args={[0.05, 0.075, 0.14]} />
+              {mats.lamp}
+            </mesh>
+          ))}
+          <Strip a={[fx - 0.3, 1.05]} b={[fx - 0.52, 1.3]} z={0} t={0.015} d={0.3}>
+            {mats.glass}
+          </Strip>
+          {/* tank, belly pan, tail cowl */}
+          <mesh position={[-0.98, 1.0, 0]} scale={[0.36, 0.13, 0.17]}>
+            <sphereGeometry args={[1, 18, 12]} />
+            {paint}
+          </mesh>
+          <mesh position={[-0.9, 0.4, 0]}>
+            <boxGeometry args={[0.7, 0.26, 0.3]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-1.7, 0.7, 0]}>
+            <boxGeometry args={[0.6, 0.18, 0.14]} />
+            {mats.dark}
+          </mesh>
+          <Strip a={[-1.4, 0.84]} b={[-len + 0.1, 0.93]} z={0} t={0.13} d={0.22}>
+            {paint}
+          </Strip>
+          <mesh position={[-len + 0.06, 0.96, 0]}>
+            <boxGeometry args={[0.04, 0.06, 0.16]} />
+            {mats.red}
+          </mesh>
+          <mesh position={[-1.25, 0.82, 0]}>
+            <boxGeometry args={[0.5, 0.08, 0.26]} />
+            {mats.dark}
+          </mesh>
+          {/* under-seat exhaust, swingarm and shock */}
+          <mesh position={[-1.65, 0.55, 0.15]} rotation={[0, 0, 0.35]}>
+            <cylinderGeometry args={[0.055, 0.045, 0.5, 10]} />
+            {mats.chrome}
+          </mesh>
+          <Strip a={[rx, rr]} b={[-1.1, 0.38]} z={0.1} t={0.08} d={0.06}>
+            {mats.dark}
+          </Strip>
+        </>
+      ) : (
+        <>
+          {/* round headlight in a body-coloured cowl, leg shield behind the front wheel */}
+          <mesh position={[fx - 0.17, 0.95, 0]} scale={[0.95, 1.15, 1.45]}>
+            <sphereGeometry args={[0.14, 16, 12]} />
+            {paint}
+          </mesh>
+          <mesh position={[fx - 0.04, 0.95, 0]} scale={[0.5, 1, 1]}>
+            <sphereGeometry args={[0.11, 14, 12]} />
+            {mats.lamp}
+          </mesh>
+          <mesh position={[fx - 0.3, 0.65, 0]} rotation={[0, 0, -0.26]}>
+            <boxGeometry args={[0.07, 0.62, 0.4]} />
+            {paint}
+          </mesh>
+          {/* floor, engine and chain cover, body side covers, seat, tail */}
+          <mesh position={[-0.95, 0.27, 0]}>
+            <boxGeometry args={[0.55, 0.04, 0.34]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-1.1, 0.4, 0]}>
+            <boxGeometry args={[0.34, 0.3, 0.26]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-1.02, 0.6, 0]} rotation={[0, 0, -0.35]}>
+            <boxGeometry args={[0.14, 0.3, 0.22]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-1.35, 0.62, 0]}>
+            <boxGeometry args={[0.6, 0.3, 0.3]} />
+            {paint}
+          </mesh>
+          <mesh position={[-1.32, 0.82, 0]}>
+            <boxGeometry args={[0.66, 0.1, 0.28]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[rx - 0.08, 0.66, 0]} rotation={[0, 0, -0.12]}>
+            <boxGeometry args={[0.5, 0.05, 0.2]} />
+            {paint}
+          </mesh>
+          <mesh position={[-len + 0.1, 0.72, 0]}>
+            <boxGeometry args={[0.05, 0.07, 0.16]} />
+            {mats.red}
+          </mesh>
+          <Strip a={[-1.5, 0.94]} b={[-1.8, 0.9]} z={0.15} t={0.025} d={0.025}>
+            {mats.chrome}
+          </Strip>
+          <Strip a={[-1.5, 0.94]} b={[-1.8, 0.9]} z={-0.15} t={0.025} d={0.025}>
+            {mats.chrome}
+          </Strip>
+          <Strip a={[rx, rr]} b={[-1.15, 0.36]} z={0.11} t={0.07} d={0.05}>
+            {mats.dark}
+          </Strip>
+          <Strip a={[rx + 0.12, 0.3]} b={[-1.4, 0.74]} z={0.16} t={0.05} d={0.05}>
+            {mats.chrome}
+          </Strip>
+          <mesh position={[-1.55, 0.26, 0.17]} rotation={[0, 0, Math.PI / 2 + 0.06]}>
+            <cylinderGeometry args={[0.055, 0.045, 0.6, 12]} />
+            {mats.chrome}
+          </mesh>
+        </>
+      )}
+      <mesh position={[-len + (sport ? 0.1 : 0.14), 0.58, 0]}>
+        <boxGeometry args={[0.02, 0.12, 0.2]} />
+        {mats.white}
+      </mesh>
+
+      {sport ? (
+        <Rider
+          hip={hip}
+          sh={[-0.98, 1.3]}
+          head={[-0.84, 1.45]}
+          knee={[-0.88, 0.8]}
+          foot={[-1.06, 0.36]}
+          grip={[head[0] - 0.02, head[1] + 0.02]}
+          helmet="#e8e8ec"
+          jacket="#c8452d"
+          mats={mats}
+        />
+      ) : (
+        <Rider
+          hip={hip}
+          sh={[-1.14, 1.36]}
+          head={[-1.04, 1.62]}
+          knee={[-0.98, 0.8]}
+          foot={[-0.9, 0.32]}
+          grip={[head[0] - 0.02, head[1] + 0.02]}
+          helmet="#f2b33d"
+          jacket="#d9772b"
+          mats={mats}
+        />
+      )}
     </>
   );
 }
@@ -2222,7 +2433,7 @@ export function Vehicle({
       {shape === "pickup" && type !== "hilux" && type !== "raptor" && <Pickup len={len} mats={mats} />}
       {shape === "jeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
       {shape === "motorcycle" && type === "cruiser" && <Cruiser len={len} color={color} mats={mats} />}
-      {shape === "motorcycle" && type !== "cruiser" && <Motorcycle len={len} color={color} mats={mats} />}
+      {shape === "motorcycle" && type !== "cruiser" && <Motorcycle len={len} color={color} mats={mats} sport={type === "sportbike"} />}
     </group>
     </RigContext.Provider>
   );

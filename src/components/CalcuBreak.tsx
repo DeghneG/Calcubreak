@@ -49,6 +49,116 @@ const STATUS: Record<Phase, string> = {
   done: "Stopped",
 };
 
+const TOUR: { title: string; body: React.ReactNode }[] = [
+  {
+    title: "What is CalcuBreak?",
+    body: (
+      <>
+        <p>
+          It shows how far a vehicle really travels before it stops, and whether that is enough to avoid an obstacle
+          on the road.
+        </p>
+        <p className="mt-2">
+          Stopping is <b>two</b> distances added together: the <b>reaction distance</b> (you have seen the hazard but
+          your foot has not reached the brake yet) and the <b>braking distance</b> (the tyres slowing the vehicle).
+        </p>
+      </>
+    ),
+  },
+  {
+    title: "1 · Set up the scenario",
+    body: (
+      <p>
+        On the right console, choose a <b>vehicle</b> and a <b>road surface</b>, then set the <b>speed</b>,{" "}
+        <b>reaction time</b> and <b>load</b>. Heavier loads and wet or muddy roads mean less grip, so the vehicle needs
+        more road to stop. Use <b>Obstacle position</b> to place the red barrier.
+      </p>
+    ),
+  },
+  {
+    title: "2 · Pick the brake point",
+    body: (
+      <p>
+        <b>Click on the road</b> where the driver first reacts and brakes. A yellow line shows the spot. The vehicle
+        cruises up to it at constant speed. The obstacle never moves, so the closer you set the brake point, the
+        smaller the gap you have to stop in.
+      </p>
+    ),
+  },
+  {
+    title: "3 · Press START",
+    body: (
+      <p>
+        Watch the run: <b>reacting</b> (still at full speed), then <b>braking</b> (brake lights and skid marks). The
+        green bar is the live gap to the obstacle. Switch camera views, including the driver&rsquo;s seat, to see it from
+        different angles.
+      </p>
+    ),
+  },
+  {
+    title: "4 · Read the result",
+    body: (
+      <p>
+        You either stop short or crash, and the console tells you the impact speed and how many metres you had to
+        spare. Turn on <b>Compare with dry road</b> to see a faded copy braking on dry asphalt and how much extra
+        distance the wet costs.
+      </p>
+    ),
+  },
+];
+
+function Tour({ step, setStep, onClose }: { step: number; setStep: (n: number) => void; onClose: () => void }) {
+  const last = step === TOUR.length - 1;
+  const t = TOUR[step];
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="How CalcuBreak works"
+    >
+      <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#12161a] p-5 text-sm leading-relaxed text-white/85 shadow-2xl">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-[11px] tracking-widest text-white/50">
+            STEP {step + 1} OF {TOUR.length}
+          </span>
+          <button type="button" onClick={onClose} className="text-xs text-white/60 hover:text-white">
+            Skip
+          </button>
+        </div>
+        <h2 className="mb-2 text-lg font-semibold text-white">{t.title}</h2>
+        <div>{t.body}</div>
+        <div className="mt-5 flex items-center justify-between">
+          <div className="flex gap-1.5" aria-hidden>
+            {TOUR.map((_, i) => (
+              <span key={i} className={`h-1.5 w-1.5 rounded-full ${i === step ? "bg-[#ffc21a]" : "bg-white/25"}`} />
+            ))}
+          </div>
+          <div className="flex gap-2">
+            {step > 0 && (
+              <button
+                type="button"
+                onClick={() => setStep(step - 1)}
+                className="rounded-md border border-white/20 px-3 py-1.5 text-xs hover:border-white/50"
+              >
+                Back
+              </button>
+            )}
+            <button
+              type="button"
+              autoFocus
+              onClick={() => (last ? onClose() : setStep(step + 1))}
+              className="rounded-md bg-[#ffc21a] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#ffd04d]"
+            >
+              {last ? "Got it" : "Next"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Cockpit parts ---------- */
 
 function Module({
@@ -564,7 +674,7 @@ export default function CalcuBreak() {
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const [wipers, setWipers] = useState(false);
   const [reactionS, setReactionS] = useState(1.5);
-  const [obstacleM, setObstacleM] = useState(40);
+  const [obstacleAt, setObstacleAt] = useState(60); // fixed spot on the road, metres from the start line
   const [startM, setStartM] = useState(20);
   const [showGhost, setShowGhost] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
@@ -574,6 +684,21 @@ export default function CalcuBreak() {
   const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");
+  const [tour, setTour] = useState<number | null>(null); // null = closed, else the step index
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+      } catch {}
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
+  const closeTour = () => {
+    setTour(null);
+    try {
+      localStorage.setItem("calcubreak-tour-seen", "1");
+    } catch {}
+  };
 
   // Any change to the setup resets the run so the numbers and the scene always match.
   const edit = <T,>(set: (v: T) => void) => (v: T) => {
@@ -610,6 +735,7 @@ export default function CalcuBreak() {
   const mu = baseMu * loadFactor(massKg); // load-sensitive tire grip
   const input = { speedKmh, mu, reactionS };
   const d = stoppingDistances(input);
+  const obstacleM = Math.max(obstacleAt - startM, 1); // gap from the brake point to the obstacle
   const impact = impactSpeedKmh(input, obstacleM);
   const energyKJ = kineticEnergyKJ(massKg, speedKmh);
   const impactKJ = kineticEnergyKJ(massKg, impact);
@@ -629,7 +755,7 @@ export default function CalcuBreak() {
           massKg={massKg}
           passengers={isJeep ? people : 0}
           reactionS={reactionS}
-          obstacleM={obstacleM}
+          obstacleM={obstacleAt}
           startM={startM}
           onPickStart={(m) => {
             setStartM(m);
@@ -646,6 +772,13 @@ export default function CalcuBreak() {
         />
         <div className="pointer-events-none absolute left-4 top-4 z-10">
           <h1 className="text-xl font-semibold tracking-tight">CalcuBreak</h1>
+          <button
+            type="button"
+            onClick={() => setTour(0)}
+            className="pointer-events-auto mt-1 rounded-full border border-white/25 bg-black/30 px-2.5 py-0.5 text-[11px] text-white/80 transition hover:border-white/60 hover:text-white"
+          >
+            ? How it works
+          </button>
           <p className="text-xs text-white/60">See how far you really need to stop.</p>
           {showGhost && surface !== "dry" && (
             <p className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
@@ -681,6 +814,7 @@ export default function CalcuBreak() {
         )}
       </section>
 
+      {tour !== null && <Tour step={tour} setStep={setTour} onClose={closeTour} />}
       <aside className="console min-h-0 space-y-4 overflow-y-auto border-l border-black p-4">
         {/* Annunciator strip */}
         <div className="grid grid-cols-4 gap-2" role="status" aria-label={STATUS[phase]}>
@@ -826,7 +960,22 @@ export default function CalcuBreak() {
                   : `about ${people} ${people === 1 ? "person" : "people"} at ${AVG_PERSON_KG} kg average`}
               </p>
             </div>
-            <Fader label="Obstacle distance" value={obstacleM} unit="m" min={10} max={120} step={5} onChange={edit(setObstacleM)} />
+            <Fader
+              label="Obstacle position"
+              value={obstacleAt}
+              unit="m"
+              min={10}
+              max={200}
+              step={5}
+              onChange={(v) => {
+                setObstacleAt(v);
+                setStartM((m) => Math.min(m, v - 5));
+                setRunId(0);
+              }}
+            />
+            <p className="engrave text-center text-[11px]">
+              Gap from brake point to obstacle: <b>{Math.round(obstacleM)} m</b>
+            </p>
           </div>
         </Module>
 
