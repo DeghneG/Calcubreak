@@ -850,7 +850,7 @@ function DriverHud({
 }
 
 export default function CalcuBreak() {
-  const [vehicle, setVehicle] = useState<VehicleId>("corolla");
+  const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
   const [condition, setCondition] = useState<ConditionId>("new");
   const [abs, setAbs] = useState(true);
   const [gradePct, setGradePct] = useState(0);
@@ -875,7 +875,7 @@ export default function CalcuBreak() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        if (false && !localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
       } catch {}
     }, 0);
     return () => clearTimeout(id);
