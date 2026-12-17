@@ -850,7 +850,7 @@ function DriverHud({
 }
 
 export default function CalcuBreak() {
-  const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
+  const [vehicle, setVehicle] = useState<VehicleId>(() => ((typeof window !== "undefined" && window.location.hash.slice(1).split(",")[0]) || "jeepney") as VehicleId);
   const [condition, setCondition] = useState<ConditionId>("new");
   const [abs, setAbs] = useState(true);
   const [gradePct, setGradePct] = useState(0);
@@ -866,7 +866,7 @@ export default function CalcuBreak() {
   const [showGhost, setShowGhost] = useState(false);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
-  const [chosenPov, setPov] = useState<Pov>("chase");
+  const [chosenPov, setPov] = useState<Pov>(() => ((typeof window !== "undefined" && window.location.hash.slice(1).split(",")[1]) || "chase") as Pov);
   const speedoRef = useRef<HTMLDivElement>(null);
   const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
@@ -875,7 +875,7 @@ export default function CalcuBreak() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+        if (false && !localStorage.getItem("calcubreak-tour-seen")) setTour(0);
       } catch {}
     }, 0);
     return () => clearTimeout(id);

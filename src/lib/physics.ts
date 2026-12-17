@@ -11,13 +11,15 @@ export type VehicleId =
   | "vios"
   | "corolla"
   | "camry"
+  | "crv"
+  | "modelY"
   | "hilux"
   | "raptor"
   | "underbone"
   | "sportbike"
   | "cruiser";
-export type VehicleCategory = "car" | "pickup" | "jeepney" | "motorcycle";
-export type VehicleShape = "jeepney" | "sedan" | "pickup" | "motorcycle";
+export type VehicleCategory = "car" | "jeepney" | "motorcycle";
+export type VehicleShape = "jeepney" | "sedan" | "suv" | "pickup" | "motorcycle";
 
 // Peak tyre-road friction for good modern tyres at moderate speed. The model then takes off speed
 // fade, ABS pulsing, weight transfer and tyre wear, so these are higher than the 0.7 / 0.4 / 0.3
@@ -52,8 +54,10 @@ export const VEHICLES: Record<
   vios: { label: "Toyota Vios", category: "car", shape: "sedan", lengthM: 4.425, massKg: 1100, maxPayloadKg: 400, color: "#c8241f" },
   corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.63, massKg: 1300, maxPayloadKg: 450, color: "#aeb7bf" },
   camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.92, massKg: 1550, maxPayloadKg: 450, color: "#e6e9ec" },
-  hilux: { label: "Toyota Hilux", category: "pickup", shape: "pickup", lengthM: 5.34, massKg: 2000, maxPayloadKg: 1000, color: "#e7eaec" },
-  raptor: { label: "Ford F-150 Raptor", category: "pickup", shape: "pickup", lengthM: 5.87, massKg: 2750, maxPayloadKg: 700, color: "#d9461c" },
+  crv: { label: "Honda CR-V", category: "car", shape: "suv", lengthM: 4.69, massKg: 1650, maxPayloadKg: 500, color: "#27384d" },
+  modelY: { label: "Tesla Model Y", category: "car", shape: "suv", lengthM: 4.75, massKg: 1990, maxPayloadKg: 500, color: "#5d646b" },
+  hilux: { label: "Toyota Hilux", category: "car", shape: "pickup", lengthM: 5.34, massKg: 2000, maxPayloadKg: 1000, color: "#e7eaec" },
+  raptor: { label: "Ford F-150 Raptor", category: "car", shape: "pickup", lengthM: 5.87, massKg: 2750, maxPayloadKg: 700, color: "#d9461c" },
   underbone: { label: "Underbone 110cc", category: "motorcycle", shape: "motorcycle", lengthM: 1.9, massKg: 100, maxPayloadKg: 150, color: "#2a5db0" },
   sportbike: { label: "Sport bike 600cc", category: "motorcycle", shape: "motorcycle", lengthM: 2.1, massKg: 190, maxPayloadKg: 150, color: "#d12a2a" },
   cruiser: { label: "Harley-Davidson Sportster Iron 1200", category: "motorcycle", shape: "motorcycle", lengthM: 2.3, massKg: 256, maxPayloadKg: 190, color: "#14161a" },
@@ -61,7 +65,6 @@ export const VEHICLES: Record<
 
 export const VEHICLE_CATEGORIES: { id: VehicleCategory; label: string }[] = [
   { id: "car", label: "Car" },
-  { id: "pickup", label: "Pickup" },
   { id: "jeepney", label: "Jeepney" },
   { id: "motorcycle", label: "Motorbike" },
 ];
@@ -171,9 +174,9 @@ export function speedGripFactor(surface: SurfaceId, speedKmh: number): number {
 // Share of the tyres' peak grip a whole vehicle can use: with fixed brake bias, weight shifts
 // forward and the lightly loaded rear tyres cannot all be used. Tall or short-wheelbase vehicles
 // lose more, and a motorbike is limited by lifting the rear wheel.
-const AXLE_EFFICIENCY: Record<VehicleShape, number> = { sedan: 0.96, pickup: 0.84, jeepney: 0.75, motorcycle: 0.8 };
+const AXLE_EFFICIENCY: Record<VehicleShape, number> = { sedan: 0.96, suv: 0.92, pickup: 0.84, jeepney: 0.75, motorcycle: 0.8 };
 // Aerodynamic drag area Cd*A (m^2) by shape.
-const DRAG_CDA: Record<VehicleShape, number> = { sedan: 0.68, pickup: 1.1, jeepney: 3.0, motorcycle: 0.6 };
+const DRAG_CDA: Record<VehicleShape, number> = { sedan: 0.68, suv: 0.85, pickup: 1.1, jeepney: 3.0, motorcycle: 0.6 };
 const ROLLING_COEFF = 0.012;
 const AIR_DENSITY = 1.2; // kg/m^3
 

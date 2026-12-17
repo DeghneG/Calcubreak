@@ -462,7 +462,7 @@ function World(props: SceneProps) {
       // Eye point in the driver's seat, looking down the lane.
       const shape = VEHICLES[vehicle].shape;
       const eyeY =
-        shape === "jeepney" ? 2.0 : shape === "motorcycle" ? 1.75 : shape === "pickup" ? 1.8 : 1.25;
+        shape === "jeepney" ? 2.0 : shape === "motorcycle" ? 1.75 : shape === "pickup" ? 1.8 : shape === "suv" ? 1.4 : 1.25;
       const eyeX = pm - (shape === "motorcycle" ? 0.9 : 1.4);
       // Braking pitches the nose down (harder on grippy roads); an impact jolts the cabin.
       const pitch = dive.current * 2.2 * (SURFACES[surface].mu / 1.1);
