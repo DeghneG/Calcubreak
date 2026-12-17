@@ -850,7 +850,7 @@ function DriverHud({
 }
 
 export default function CalcuBreak() {
-  const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
+  const [vehicle, setVehicle] = useState<VehicleId>("corolla");
   const [condition, setCondition] = useState<ConditionId>("new");
   const [abs, setAbs] = useState(true);
   const [gradePct, setGradePct] = useState(0);
@@ -863,7 +863,7 @@ export default function CalcuBreak() {
   const [pedalPct, setPedalPct] = useState(100);
   const [obstacleAt, setObstacleAt] = useState(60); // fixed spot on the road, metres from the start line
   const [startM, setStartM] = useState(20);
-  const [showGhost, setShowGhost] = useState(true);
+  const [showGhost, setShowGhost] = useState(false);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
   const [chosenPov, setPov] = useState<Pov>("chase");
@@ -875,7 +875,7 @@ export default function CalcuBreak() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+        if (false && !localStorage.getItem("calcubreak-tour-seen")) setTour(0);
       } catch {}
     }, 0);
     return () => clearTimeout(id);
@@ -1058,6 +1058,9 @@ export default function CalcuBreak() {
               </select>
             </div>
           )}
+          <button type="button" aria-pressed={showGhost} onClick={() => edit(setShowGhost)(!showGhost)} className="road-drop">
+            {showGhost ? "Single lane" : "Compare lanes"}
+          </button>
         </div>
         <Scene
           vehicle={vehicle}
@@ -1196,7 +1199,10 @@ export default function CalcuBreak() {
 
         {/* Result */}
         <Module title="Result: stopping distance" tour="result">
-          {showGhost && (
+          {showGhost && phase !== "done" && (
+            <p className="glass mb-3 p-3 text-center text-xs text-white/60">Press Start to see the result for each lane.</p>
+          )}
+          {showGhost && phase === "done" && (
             <div className="glass mb-3 grid grid-cols-2 gap-2 p-3" aria-label="Result for each lane">
               {lanes.map((l) => {
                 const crash = l.imp > 0;

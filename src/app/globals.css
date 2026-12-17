@@ -302,6 +302,22 @@ body {
   color: #8a929b;
 }
 /* Compare mode: a two-column table of selects, left lane | right lane */
+.road-drop {
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: #101215;
+  border: 1px solid #2b2f36;
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c9ced4;
+  text-align: center;
+}
+.road-drop:hover {
+  border-color: #5a6068;
+  color: #fff;
+}
 .cmp-grid {
   display: grid;
   grid-template-columns: auto 1fr 1fr;

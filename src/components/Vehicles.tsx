@@ -335,34 +335,33 @@ type ToyotaSpec = {
 };
 
 const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
-  // Corolla Hybrid Touring Sports (wagon): 2.64 m wheelbase, long flat roof with rails, steeply
-  // raked tailgate glass under a roof spoiler, three side windows.
+  // Corolla Altis sedan: 2.7 m wheelbase, a clear three-box shape with a short boot deck behind a
+  // sloping rear window (not a wagon roofline).
   corolla: {
     W: 1.78,
     wheelR: 0.33,
     wheelW: 0.22,
-    wx: () => [-0.81, -3.45],
+    wx: () => [-0.85, -3.55],
     lower: (len) => [
-      [0, 0.34], [0, 0.62], [-0.1, 0.78], [-0.55, 0.91], [-1.2, 0.98], [-2.6, 1.0], [-len + 0.5, 1.02],
-      [-len + 0.1, 1.04], [-len, 0.99], [-len, 0.5], [-len + 0.1, 0.36], [-len + 0.5, 0.28], [-0.6, 0.28], [-0.05, 0.34],
+      [0, 0.34], [0, 0.6], [-0.1, 0.76], [-0.55, 0.88], [-1.2, 0.95], [-2.6, 0.97], [-len + 0.5, 0.99],
+      [-len + 0.1, 0.97], [-len, 0.9], [-len, 0.5], [-len + 0.1, 0.36], [-len + 0.5, 0.28], [-0.6, 0.28], [-0.05, 0.34],
     ],
     glass: (len) => [
-      [-1.15, 1.04], [-1.75, 1.42], [-2.4, 1.465], [-3.3, 1.455], [-4.05, 1.425], [-4.35, 1.31], [-len + 0.1, 1.12], [-len + 0.1, 1.04],
+      [-1.15, 0.99], [-1.75, 1.37], [-2.4, 1.42], [-3.0, 1.405], [-3.5, 1.27], [-len + 0.8, 1.03], [-len + 0.8, 0.99],
     ],
-    roof: (len) => [
-      [-1.75, 1.435], [-2.4, 1.48], [-3.3, 1.472], [-4.1, 1.445], [-len + 0.08, 1.39], [-len + 0.08, 1.33],
-      [-4.1, 1.385], [-3.3, 1.41], [-2.4, 1.41], [-1.75, 1.365],
+    roof: () => [
+      [-1.75, 1.39], [-2.4, 1.435], [-3.0, 1.42], [-3.25, 1.385], [-3.25, 1.32], [-3.0, 1.36], [-2.4, 1.37], [-1.75, 1.325],
     ],
-    aPillar: [[-1.15, 1.05], [-1.75, 1.43]],
-    cPillar: (len) => [[-4.05, 1.43], [-len + 0.1, 1.1]],
+    aPillar: [[-1.15, 1.0], [-1.75, 1.38]],
+    cPillar: (len) => [[-3.5, 1.28], [-len + 0.8, 1.04]],
     bX: -2.4,
-    beltY: 1.05,
+    beltY: 0.99,
     doors: [-1.33, -2.4, -3.45],
     handles: [-2.2, -3.2],
-    handleY: 0.95,
+    handleY: 0.9,
     mirrorX: -1.55,
-    mirrorY: 1.02,
-    plateText: "COROLLA HYBRID\nTOURING SPORTS",
+    mirrorY: 0.99,
+    plateText: "COROLLA\nALTIS",
     grille: "diamond",
     gw: 0.66,
     gridPlane: 1.08,
@@ -374,11 +373,9 @@ const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
     lamp: { h: 0.085, w: 0.56, z: 0.62, inH: 0.05, inW: 0.5 },
     blueLine: true,
     fog: "chromeC",
-    tailY: 0.99,
-    wrapY: 0.99,
+    tailY: 0.93,
+    wrapY: 0.94,
     rearBarY: 0.9,
-    wagon: true,
-    dX: -3.6,
   },
   // Vios: shorter and tauter, with a tall rounded tail, black window frames and 15-inch swirl alloys.
   vios: {
