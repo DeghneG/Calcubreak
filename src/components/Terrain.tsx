@@ -1,5 +1,6 @@
 "use client";
 
+import { Concrete } from "./concrete";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
@@ -275,7 +276,7 @@ function ConcreteHouse({ i }: { i: number }) {
     <group>
       <mesh position={[0, 1.4, 0]}>
         <boxGeometry args={[7, 2.8, 5]} />
-        <meshStandardMaterial color={wall} roughness={0.9} />
+        <Concrete color={wall} rx={2} ry={1} />
       </mesh>
       <mesh geometry={roof} position={[0, 2.8, 0]} rotation={[0, Math.PI / 2, 0]}>
         <meshStandardMaterial color={rf} roughness={0.7} metalness={0.2} />
@@ -292,7 +293,7 @@ function ConcreteHouse({ i }: { i: number }) {
       ))}
       <mesh position={[0, 0.12, 2.9]}>
         <boxGeometry args={[7.4, 0.24, 0.9]} />
-        <meshStandardMaterial color="#9a9a96" roughness={1} />
+        <Concrete color="#c9c9c4" rx={2} ry={0.3} />
       </mesh>
     </group>
   );

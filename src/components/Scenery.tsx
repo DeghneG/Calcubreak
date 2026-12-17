@@ -299,7 +299,7 @@ const LIMB_DIRS = [0, 2.1, 4.2];
 
 // `cards` = leaves per clump: dense near the road, fewer on the distant trees to keep the frame rate.
 function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
-  const CARDS = zMax <= 42 ? 90 : 26;
+  const CARDS = zMax <= 42 ? 150 : 40;
   const trunk = useMemo<Place>(
     () => (i, o, c) => {
       const t = treeSpot(i, seed, sign, zMin, zMax);
@@ -378,14 +378,14 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       const d = info(Math.floor(i / CARDS));
       // random direction over the clump, favouring the top and sides
       const u = rnd(i, 50) * Math.PI * 2;
-      const y = -0.15 + rnd(i, 51) * 1.15;
+      const y = -0.6 + rnd(i, 51) * 1.6; // cover the sides and underside too, not just the top
       const rr = Math.sqrt(Math.max(0, 1 - y * y));
       const dir = new THREE.Vector3(Math.cos(u) * rr, y, Math.sin(u) * rr);
-      const rad = d.sc * (0.9 + rnd(i, 56) * 0.2);
+      const rad = d.sc * (1.0 + rnd(i, 56) * 0.22);
       o.position.set(d.x + dir.x * rad, d.y + dir.y * rad * 0.85, d.z + dir.z * rad);
       o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
       o.rotateZ(rnd(i, 52) * Math.PI * 2);
-      const w = d.sc * (0.3 + rnd(i, 53) * 0.2) * (CARDS < 40 ? 1.7 : 1);
+      const w = d.sc * (0.42 + rnd(i, 53) * 0.25) * (CARDS < 100 ? 1.5 : 1);
       o.scale.set(w, w, w);
       const lift = 0.9 + rnd(i, 54) * 0.35 + (y > 0.4 ? 0.12 : 0);
       c.setHSL(d.hue + (rnd(i, 55) - 0.5) * 0.04, d.sat, Math.min(0.62, d.light * lift));

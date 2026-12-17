@@ -1,5 +1,6 @@
 "use client";
 
+import { Concrete } from "./concrete";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Html, PerformanceMonitor } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -190,7 +191,7 @@ function Barrier({ x }: { x: number }) {
       {segs.map((z, i) => (
         <mesh key={z} position={[0, 0.55, z]}>
           <boxGeometry args={[0.35, 0.9, 1.4]} />
-          <meshStandardMaterial color={i % 2 ? "#f5f5f5" : "#c8452d"} roughness={0.7} />
+          <Concrete color={i % 2 ? "#f5f5f5" : "#c8452d"} rx={0.5} ry={0.5} />
         </mesh>
       ))}
       <Html position={[0, 1.7, 0]} center style={{ pointerEvents: "none" }}>

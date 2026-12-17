@@ -449,11 +449,32 @@ const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
   },
 };
 
+// The Toyota side profiles end in the same way: [..., rear lower corner, sill rear, sill front, nose].
+// Replace the flat sill between them with real wheel arches so the tyres sit in the body instead of
+// being buried in a solid slab.
+function withArches(pts: Pt[], wx: number[], wheelR: number): Pt[] {
+  const head = pts.slice(0, -3);
+  const by = pts[pts.length - 3][1];
+  const tail = pts[pts.length - 1];
+  const R = wheelR + 0.1;
+  const th0 = Math.asin((by - wheelR) / R);
+  const out: Pt[] = [...head];
+  for (const x of [...wx].sort((a, b) => a - b)) {
+    const steps = 14;
+    for (let i = 0; i <= steps; i++) {
+      const th = Math.PI - th0 - ((Math.PI - 2 * th0) * i) / steps;
+      out.push([x + R * Math.cos(th), wheelR + R * Math.sin(th)]);
+    }
+  }
+  out.push(tail);
+  return out;
+}
+
 function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; mats: Mats }) {
   const S = TOYOTA[model];
   const W = S.W;
   const { lower, glass, roof, grille, grilleTex, plateTex } = useMemo(() => {
-    const lowerG = extrude(S.lower(len), W - 0.1, 0.05);
+    const lowerG = extrude(withArches(S.lower(len), S.wx(len), S.wheelR), W - 0.1, 0.05);
     const glassG = extrude(S.glass(len), W - 0.3, 0.03);
     const roofG = extrude(S.roof(len), W - 0.34, 0.02);
     // lower grille: a trapezoid in the z-y plane, extruded forward and turned to face +x
