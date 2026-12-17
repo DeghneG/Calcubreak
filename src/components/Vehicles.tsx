@@ -1397,6 +1397,320 @@ function archPts(cx: number, cy: number, R: number, yb: number, steps = 14): Pt[
   return pts;
 }
 
+// Modern jeepney (PUV minibus), after the photographs: a boxy white coach with a short snub nose and a
+// steeply raked windshield, a wide window band with black pillars, a front passenger door on the
+// right, an air-conditioner box on the roof, tall rectangular mirrors, green and red livery
+// stripes, and rows of forward-facing seats (people sit two plus two with a centre aisle).
+function ModernJeepney({ len, mats, passengers }: { len: number; mats: Mats; passengers: number }) {
+  const W = 2.15;
+  const R = 0.42;
+  const wx = [-1.15, -(len - 2.55)];
+  const pillars = [-1.5, -2.4, -3.5, -4.6, -5.7, -(len - 0.45)];
+  const sideZ = W / 2 - 0.045;
+
+  const { shell, roof, stripeTex, signTex, plateTex, frontTex } = useMemo(() => {
+    const shellG = extrude(
+      [
+        [0, 0.45],
+        [0, 1.05],
+        [-0.05, 1.24],
+        [-0.18, 1.38],
+        [-len + 0.12, 1.4],
+        [-len, 1.3],
+        [-len, 0.45],
+        ...archPts(-(len - 2.55), 0.45, 0.56, 0.45),
+        ...archPts(-1.15, 0.45, 0.56, 0.45),
+      ],
+      W - 0.1,
+      0.04,
+    );
+    const roofG = extrude(
+      [[-0.5, 2.4], [-0.72, 2.62], [-len + 0.35, 2.64], [-len + 0.08, 2.52], [-len + 0.08, 2.4]],
+      W - 0.12,
+      0.03,
+    );
+    const stripe = canvasTex(2048, 256, (g) => {
+      g.clearRect(0, 0, 2048, 256);
+      // livery: a green band over a red band, kicking up at the rear (left end)
+      const band = (y: number, h: number, col: string) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(2048, y);
+        g.lineTo(520, y);
+        g.bezierCurveTo(300, y, 260, y - 120, 0, y - 150);
+        g.lineTo(0, y - 150 + h);
+        g.bezierCurveTo(260, y - 120 + h, 300, y + h, 520, y + h);
+        g.lineTo(2048, y + h);
+        g.closePath();
+        g.fill();
+      };
+      band(150, 42, "#2f9a4a");
+      band(200, 22, "#cf2b2b");
+      g.fillStyle = "#1c2733";
+      g.font = "bold 34px sans-serif";
+      g.textAlign = "left";
+      g.textBaseline = "middle";
+      g.fillText("MODERN JEEPNEY  ·  ILOILO CITY", 640, 92);
+      g.fillStyle = "#cf2b2b";
+      g.font = "900 120px sans-serif";
+      g.textAlign = "right";
+      g.fillText("26", 2010, 90);
+    });
+    const sign = canvasTex(256, 64, (g) => {
+      g.fillStyle = "#cfe9f2";
+      g.fillRect(0, 0, 256, 64);
+      g.fillStyle = "#1c2733";
+      g.font = "bold 22px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("ILOILO CITY - LA PAZ", 128, 34);
+    });
+    const plate = canvasTex(256, 64, (g) => {
+      g.fillStyle = "#f4f4f2";
+      g.fillRect(0, 0, 256, 64);
+      g.fillStyle = "#1a1a1a";
+      g.font = "bold 40px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("NDA 2468", 128, 34);
+    });
+    const front = canvasTex(256, 64, (g) => {
+      g.fillStyle = "#cf2b2b";
+      g.font = "900 54px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("26", 128, 34);
+    });
+    return { shell: shellG, roof: roofG, stripeTex: stripe, signTex: sign, plateTex: plate, frontTex: front };
+  }, [len]);
+  useEffect(
+    () => () => {
+      shell.dispose();
+      roof.dispose();
+      stripeTex.dispose();
+      signTex.dispose();
+      plateTex.dispose();
+      frontTex.dispose();
+    },
+    [shell, roof, stripeTex, signTex, plateTex, frontTex],
+  );
+
+  // seats: rows of 2 + 2 behind the door, the rest stand in the aisle
+  const rowPitch = 0.78;
+  const rows = Math.floor((len - 0.8 - 2.7) / rowPitch) + 1;
+  const rowX = (r: number) => -(2.7 + r * rowPitch);
+  const seats = rows * 4;
+  const riders: React.ReactNode[] = [];
+  for (let n = 0; n < passengers; n++) {
+    if (n < seats) {
+      const r = Math.floor(n / 4);
+      const c = n % 4; // 0,1 left pair, 2,3 right pair
+      const z = (c < 2 ? -1 : 1) * (c % 2 ? 0.4 : 0.8);
+      riders.push(<Person key={n} i={n} x={rowX(r)} y={0.99} z={z} mats={mats} />);
+    } else {
+      const e = n - seats;
+      riders.push(
+        <Person key={n} i={n} full x={-(2.6 + (e % 7) * 0.55)} y={0.64} z={e % 2 ? 0.12 : -0.12} mats={mats} />,
+      );
+    }
+  }
+
+  return (
+    <>
+      <mesh geometry={shell}>{mats.paint}</mesh>
+      <mesh geometry={roof}>{mats.paint}</mesh>
+
+      {/* chassis, floor, dash */}
+      <mesh position={[-len / 2, 0.4, 0]}>
+        <boxGeometry args={[len - 0.5, 0.14, W - 0.6]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-len / 2 - 0.1, 0.64, 0]}>
+        <boxGeometry args={[len - 0.4, 0.06, W - 0.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.45, 1.34, 0]}>
+        <boxGeometry args={[0.55, 0.16, W - 0.35]} />
+        {mats.dark}
+      </mesh>
+
+      {/* raked windshield, black surround, placard */}
+      <mesh position={[-0.34, 1.89, 0]} rotation={[0, 0, 0.328]}>
+        <boxGeometry args={[0.04, 1.12, W - 0.5]} />
+        {mats.glass}
+      </mesh>
+      <mesh position={[-0.355, 1.89, 0]} rotation={[0, 0, 0.328]}>
+        <boxGeometry args={[0.03, 1.2, W - 0.34]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-0.2, 1.58, 0.45]} rotation={[0, Math.PI / 2 + 0.0, 0.328]}>
+        <planeGeometry args={[0.7, 0.18]} />
+        <meshBasicMaterial map={signTex} transparent={mats.base.transparent} opacity={mats.base.opacity} />
+      </mesh>
+      <mesh position={[-0.58, 2.46, 0]}>
+        <boxGeometry args={[0.12, 0.06, W - 0.3]} />
+        {mats.dark}
+      </mesh>
+
+      {/* sides: window band, black pillars, door on the right */}
+      {[-1, 1].map((sd) => (
+        <group key={sd}>
+          {pillars.slice(0, -1).map((x0, i) => {
+            const x1 = pillars[i + 1];
+            const door = sd === 1 && i === 0;
+            return (
+              <mesh key={i} position={[(x0 + x1) / 2, door ? 1.5 : 1.92, sd * (door ? sideZ - 0.1 : sideZ)]}>
+                <boxGeometry args={[Math.abs(x1 - x0) - 0.09, door ? 1.9 : 0.98, 0.03]} />
+                {door ? mats.dark : mats.glass}
+              </mesh>
+            );
+          })}
+          {pillars.map((x) => (
+            <mesh key={x} position={[x, 1.92, sd * sideZ]}>
+              <boxGeometry args={[0.1, 1.04, 0.06]} />
+              {mats.dark}
+            </mesh>
+          ))}
+          <mesh position={[-len / 2 - 0.1, 1.42, sd * sideZ]}>
+            <boxGeometry args={[len - 0.7, 0.05, 0.05]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-len / 2 - 0.1, 2.42, sd * sideZ]}>
+            <boxGeometry args={[len - 0.7, 0.05, 0.05]} />
+            {mats.dark}
+          </mesh>
+          {/* livery */}
+          <mesh position={[-(1.0 + (len - 1.4) / 2), 0.94, sd * (W / 2 + 0.002)]} rotation={[0, sd === 1 ? 0 : Math.PI, 0]}>
+            <planeGeometry args={[len - 1.4, 0.8]} />
+            <meshBasicMaterial map={stripeTex} transparent opacity={mats.base.opacity} depthWrite={false} />
+          </mesh>
+          {/* tall mirror on an arm */}
+          <mesh position={[-0.5, 1.7, sd * (W / 2 + 0.1)]}>
+            <boxGeometry args={[0.06, 0.4, 0.2]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-0.5, 1.9, sd * (W / 2 + 0.04)]}>
+            <boxGeometry args={[0.03, 0.03, 0.12]} />
+            {mats.dark}
+          </mesh>
+        </group>
+      ))}
+      {/* door: glazed panel down to the step, yellow rail and step */}
+      <mesh position={[-1.95, 1.5, W / 2 + 0.012]}>
+        <boxGeometry args={[0.82, 1.84, 0.012]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[-1.55, 1.45, W / 2 + 0.05]}>
+        <cylinderGeometry args={[0.025, 0.025, 1.5, 8]} />
+        {mats.paintOf("#f0b323")}
+      </mesh>
+      <mesh position={[-1.95, 0.52, W / 2 - 0.04]}>
+        <boxGeometry args={[0.8, 0.07, 0.34]} />
+        {mats.dark}
+      </mesh>
+
+      {/* roof: air-conditioner box and vent hatch */}
+      <mesh position={[-3.0, 2.76, 0]}>
+        <boxGeometry args={[1.9, 0.24, 1.1]} />
+        {mats.paintOf("#f6f6f3")}
+      </mesh>
+      <mesh position={[-4.9, 2.7, 0]}>
+        <boxGeometry args={[0.7, 0.07, 0.6]} />
+        {mats.paintOf("#e4e4e0")}
+      </mesh>
+
+      {/* front: grille, lamps, bumper, plate, number */}
+      <mesh position={[0.012, 0.98, 0]}>
+        <boxGeometry args={[0.03, 0.24, 1.0]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[0.03, 0.98, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <circleGeometry args={[0.07, 20]} />
+        {mats.chrome}
+      </mesh>
+      {[-1, 1].map((sd) => (
+        <group key={sd}>
+          <mesh position={[0.012, 0.92, sd * 0.78]}>
+            <boxGeometry args={[0.04, 0.2, 0.4]} />
+            {mats.lamp}
+          </mesh>
+          <mesh position={[0.012, 0.72, sd * 0.88]}>
+            <boxGeometry args={[0.04, 0.08, 0.14]} />
+            <meshBasicMaterial color="#ffb02e" />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0.02, 0.58, 0]}>
+        <boxGeometry args={[0.14, 0.26, W - 0.04]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[0.045, 0.43, 0]}>
+        <boxGeometry args={[0.1, 0.14, 1.3]} />
+        {mats.dark}
+      </mesh>
+      <mesh position={[0.095, 0.58, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.44, 0.11]} />
+        <meshBasicMaterial map={plateTex} transparent={mats.base.transparent} opacity={mats.base.opacity} />
+      </mesh>
+      <mesh position={[0.016, 1.12, 0.62]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.36, 0.09]} />
+        <meshBasicMaterial map={frontTex} transparent opacity={mats.base.opacity} depthWrite={false} />
+      </mesh>
+
+      {/* rear: window, tall tail lamps, bumper, plate */}
+      <mesh position={[-len - 0.004, 1.95, 0]}>
+        <boxGeometry args={[0.03, 0.8, W - 0.45]} />
+        {mats.glass}
+      </mesh>
+      {[-1, 1].map((sd) => (
+        <mesh key={sd} position={[-len - 0.01, 1.05, sd * (W / 2 - 0.12)]}>
+          <boxGeometry args={[0.06, 0.55, 0.12]} />
+          {mats.red}
+        </mesh>
+      ))}
+      <mesh position={[-len + 0.02, 0.58, 0]}>
+        <boxGeometry args={[0.14, 0.24, W - 0.04]} />
+        {mats.paint}
+      </mesh>
+      <mesh position={[-len - 0.06, 0.95, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[0.44, 0.11]} />
+        <meshBasicMaterial map={plateTex} transparent={mats.base.transparent} opacity={mats.base.opacity} />
+      </mesh>
+
+      {/* seats, driver and passengers */}
+      {Array.from({ length: rows }, (_, r) => (
+        <group key={r}>
+          {[-1, 1].map((sd) => (
+            <group key={sd}>
+              <mesh position={[rowX(r), 0.9, sd * 0.6]}>
+                <boxGeometry args={[0.46, 0.1, 0.84]} />
+                {mats.paintOf("#34507d")}
+              </mesh>
+              <mesh position={[rowX(r) - 0.2, 1.22, sd * 0.6]}>
+                <boxGeometry args={[0.07, 0.58, 0.84]} />
+                {mats.paintOf("#34507d")}
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      <Person i={97} x={-1.0} y={0.99} z={-0.5} mats={mats} />
+      {riders}
+
+      {/* wheel arches and wheels */}
+      {wx.map((x) => (
+        <mesh key={`a${x}`} position={[x, R + 0.04, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.52, 0.52, W - 0.35, 24]} />
+          {mats.dark}
+        </mesh>
+      ))}
+      {wx.map((x) =>
+        [-1, 1].map((sd) => <Wheel key={`${x}${sd}`} x={x} z={sd * (W / 2 - 0.16)} r={R} w={0.28} mats={mats} truck />),
+      )}
+    </>
+  );
+}
+
 // Traditional Philippine jeepney, after the photographs: long flat-topped hood between two
 // rounded fenders, round chrome-rimmed lamps, slatted grille and a chunky chrome push-bar; an
 // upright windshield under a sloping name board; an open passenger body with a waist panel,
@@ -2436,7 +2750,8 @@ export function Vehicle({
       {shape === "pickup" && type === "hilux" && <Hilux len={len} mats={mats} />}
       {shape === "pickup" && type === "raptor" && <Raptor len={len} mats={mats} />}
       {shape === "pickup" && type !== "hilux" && type !== "raptor" && <Pickup len={len} mats={mats} />}
-      {shape === "jeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
+      {shape === "jeepney" && type !== "modernJeepney" && <Jeepney len={len} mats={mats} passengers={passengers} />}
+      {shape === "jeepney" && type === "modernJeepney" && <ModernJeepney len={len} mats={mats} passengers={passengers} />}
       {shape === "motorcycle" && type === "cruiser" && <Cruiser len={len} color={color} mats={mats} />}
       {shape === "motorcycle" && type !== "cruiser" && <Motorcycle len={len} color={color} mats={mats} sport={type === "sportbike"} />}
     </group>

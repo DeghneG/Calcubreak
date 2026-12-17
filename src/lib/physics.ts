@@ -4,6 +4,15 @@
 export const G = 9.81; // m/s^2
 
 export type SurfaceId = "dry" | "wet" | "muddy";
+
+// Weather is separate from the road surface: it changes what you see (sky, rain, fog), while the
+// road surface alone sets the tyre grip. A dry road can sit under rain, and a wet road under sun.
+export type WeatherId = "clear" | "rain" | "fog";
+export const WEATHERS: Record<WeatherId, { label: string; note: string }> = {
+  clear: { label: "Clear", note: "Sunny, good visibility" },
+  rain: { label: "Rain", note: "Rain and overcast sky" },
+  fog: { label: "Fog", note: "Short visibility" },
+};
 export type VehicleId =
   | "jeepney"
   | "modernJeepney"
@@ -43,7 +52,7 @@ export const VEHICLES: Record<
   }
 > = {
   jeepney: { label: "Traditional jeepney", category: "jeepney", shape: "jeepney", lengthM: 7, massKg: 3000, maxPayloadKg: 1400, color: "#2f7f79" },
-  modernJeepney: { label: "Modern jeepney", category: "jeepney", shape: "jeepney", lengthM: 7.6, massKg: 3500, maxPayloadKg: 1800, color: "#2b5fa8" },
+  modernJeepney: { label: "Modern jeepney", category: "jeepney", shape: "jeepney", lengthM: 7.6, massKg: 3500, maxPayloadKg: 1800, color: "#f1f1ee" },
   vios: { label: "Toyota Vios", category: "car", shape: "sedan", lengthM: 4.425, massKg: 1100, maxPayloadKg: 400, color: "#c8241f" },
   corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.63, massKg: 1300, maxPayloadKg: 450, color: "#aeb7bf" },
   camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.92, massKg: 1550, maxPayloadKg: 450, color: "#e6e9ec" },

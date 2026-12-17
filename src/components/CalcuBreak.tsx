@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   SURFACES,
+  WEATHERS,
   AVG_PERSON_KG,
   VEHICLES,
   VEHICLE_CATEGORIES,
@@ -19,6 +20,7 @@ import {
   stoppingDistances,
   type ConditionId,
   type SurfaceId,
+  type WeatherId,
   type VehicleCategory,
   type VehicleId,
 } from "@/lib/physics";
@@ -81,7 +83,7 @@ const TOUR: TourStep[] = [
     target: "setup",
     body: (
       <p>
-        Pick a <b>vehicle</b> and a <b>road surface</b>, then set the <b>speed</b>, <b>reaction time</b> and{" "}
+        Pick a <b>vehicle</b>, a <b>road surface</b> (this sets the grip) and the <b>weather</b> (this only changes what you see), then set the <b>speed</b>, <b>reaction time</b> and{" "}
         <b>load</b> below them. Heavier loads and wet or muddy roads mean less grip, so the vehicle needs more road
         to stop. <b>Obstacle position</b> places the red barrier.
       </p>
@@ -310,6 +312,52 @@ function Module({
   );
 }
 
+// One drawn pictogram per camera, all on a 24-unit grid with the same 1.6 stroke.
+function CamIcon({ id }: { id: Pov }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      {id === "chase" && (
+        <>
+          <path d="M9 16v-2.6l1.6-.7L12 9.8h4.2l1.9 2.9 1.9.7V16z" />
+          <circle cx="11.6" cy="17" r="1.5" />
+          <circle cx="17.8" cy="17" r="1.5" />
+          <path d="M2.5 11h3.2M1.5 14h4.2M3.5 17h2.2" />
+        </>
+      )}
+      {id === "side" && (
+        <>
+          <path d="M3 15.5v-2.4l2.5-.8 2.3-3.4h7l3 3.4 2.7.7v2.5z" />
+          <circle cx="7.6" cy="16.6" r="1.8" />
+          <circle cx="16.8" cy="16.6" r="1.8" />
+          <path d="M3 20.2h18" />
+        </>
+      )}
+      {id === "front" && (
+        <>
+          <path d="M5 17v-4l1.7-4.6h10.6L19 13v4z" />
+          <path d="M6.8 12.6h10.4" />
+          <circle cx="8" cy="14.8" r="1" />
+          <circle cx="16" cy="14.8" r="1" />
+          <path d="M7 17v2.4M17 17v2.4" />
+        </>
+      )}
+      {id === "top" && (
+        <>
+          <rect x="3" y="8" width="18" height="8" rx="3" />
+          <path d="M8.5 8.6v6.8M15.5 8.6v6.8M3 12h2" />
+        </>
+      )}
+      {id === "driver" && (
+        <>
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="2" />
+          <path d="M4.2 11h5.8M14 11h5.8M12 14v6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 function PushButton({
   active,
   onClick,
@@ -533,7 +581,7 @@ function Readout({
 // The windshield: water droplets that form, swell and run down the glass, plus tandem wipers
 // that sweep over them and clear what they touch. One 2D canvas over the 3D view; the geometry
 // follows the same stage the interior artwork uses, so the wipers pivot at the cowl.
-function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep: boolean }) {
+function Windshield({ wet, wipers, jeep, speedoRef, rightOnly = false }: { wet: boolean; wipers: boolean; jeep: boolean; speedoRef: React.RefObject<HTMLElement | null>; rightOnly?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const wetRef = useRef(wet);
   const wipersRef = useRef(wipers);
@@ -583,13 +631,18 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
     const drops = Array.from({ length: 60 }, () => spawn(true));
 
     // Wiper geometry in screen space (angles in degrees, counter-clockwise from +x).
-    const SWEEP = 1.3; // seconds for a full up-and-back stroke
-    const REST = 0.9; // pause between strokes
-    const ends = [
-      { x: 330, from: 4, to: 140 }, // driver-side wiper sweeps out to the left
-      { x: 870, from: 176, to: 40 }, // passenger-side wiper sweeps out to the right
-    ];
-    let phase = 0; // 0 parked, > 0 sweeping, < 0 resting
+    // Cars use a tandem pair: both blades pivot low on the glass and swing the same way together.
+    // Jeepneys (like buses and trucks) use an opposed pair that sweeps out to both pillars.
+    const ends = jeep
+      ? [
+          { x: 330, from: 4, to: 140, len: 1 }, // driver-side wiper sweeps out to the left
+          { x: 870, from: 176, to: 40, len: 1 }, // passenger-side wiper sweeps out to the right
+        ]
+      : [
+          { x: 330, from: 4, to: 138, len: 1 }, // driver blade (longer)
+          { x: 700, from: 4, to: 138, len: 0.84 }, // passenger blade, in step with it
+        ];
+    let phase = 0; // 0 parked, 0..1 sweeping (fraction of a stroke), < 0 resting (seconds left)
     let prev = 0; // previous stroke progress 0..1
     let last = performance.now();
     let raf = 0;
@@ -605,6 +658,13 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
       const py = stageTop + (jeep ? 160 : 178) * u;
       const L = (jeep ? 360 : 335) * u; // long blades, like a real tandem pair
 
+      // Rain-sensing wipers: the faster you drive, the more water hits the glass, so the stroke gets
+      // quicker and the pause between strokes shrinks to nothing (continuous wiping above ~45 km/h).
+      const kmh = Number(speedoRef.current?.style.getPropertyValue("--spd")) || 0;
+      const intensity = 0.3 + 0.7 * Math.min(kmh / 100, 1);
+      const sweepS = 1.5 - 0.6 * intensity; // seconds per full up-and-back stroke
+      const restS = 1.8 * Math.max(0, 0.6 - intensity);
+
       // advance the wiper cycle
       const on = wipersRef.current && !reduce;
       if (phase === 0) {
@@ -613,13 +673,13 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
         phase += dt;
         if (phase >= 0) phase = on ? 1e-4 : 0;
       } else {
-        phase += dt;
-        if (phase >= SWEEP) phase = on ? -REST : 0;
+        phase += dt / sweepS;
+        if (phase >= 1) phase = on ? (restS > 0 ? -restS : 1e-4) : 0;
       }
       let prog = 0;
-      if (phase > 0 && phase < SWEEP) {
-        const tri = phase < SWEEP / 2 ? phase / (SWEEP / 2) : (SWEEP - phase) / (SWEEP / 2);
-        prog = tri * tri * (3 - 2 * tri);
+      if (phase > 0 && phase < 1) {
+        // harmonic motion, like a crank-driven linkage: slows to a stop at each end of the stroke
+        prog = (1 - Math.cos(2 * Math.PI * phase)) / 2;
       }
 
       // wipers clear drops inside the sector they swept this frame
@@ -640,7 +700,7 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
             const dx = d.x - px;
             const dy = py - d.y;
             const dist = Math.hypot(dx, dy);
-            if (dist > L * 1.02 || dist < L * 0.12) continue;
+            if (dist > L * e.len * 1.02 || dist < L * e.len * 0.12) continue;
             const phi = (Math.atan2(dy, dx) * 180) / Math.PI;
             const a0 = e.from + (e.to - e.from) * lo;
             const a1 = e.from + (e.to - e.from) * hi;
@@ -695,31 +755,32 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
       // draw the wipers on top of the drops
       for (const e of ends) {
         const px = w / 2 + (e.x - 600) * u;
+        const Le = L * e.len;
         const a = ((e.from + (e.to - e.from) * prog) * Math.PI) / 180;
         const dx = Math.cos(a);
         const dy = -Math.sin(a);
         ctx.lineCap = "round";
         ctx.strokeStyle = "#0a0a0b";
-        ctx.lineWidth = Math.max(3.5, L * 0.022);
+        ctx.lineWidth = Math.max(3.5, Le * 0.022);
         ctx.beginPath();
         ctx.moveTo(px, py);
-        ctx.lineTo(px + dx * L * 0.97, py + dy * L * 0.97);
+        ctx.lineTo(px + dx * Le * 0.97, py + dy * Le * 0.97);
         ctx.stroke();
         ctx.strokeStyle = "#050506";
-        ctx.lineWidth = Math.max(6, L * 0.034);
+        ctx.lineWidth = Math.max(6, Le * 0.034);
         ctx.beginPath();
-        ctx.moveTo(px + dx * L * 0.2, py + dy * L * 0.2);
-        ctx.lineTo(px + dx * L, py + dy * L);
+        ctx.moveTo(px + dx * Le * 0.2, py + dy * Le * 0.2);
+        ctx.lineTo(px + dx * Le, py + dy * Le);
         ctx.stroke();
         ctx.strokeStyle = "rgba(255,255,255,0.16)";
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(px + dx * L * 0.2 - dy * 1.5, py + dy * L * 0.2 + dx * 1.5);
-        ctx.lineTo(px + dx * L - dy * 1.5, py + dy * L + dx * 1.5);
+        ctx.moveTo(px + dx * Le * 0.2 - dy * 1.5, py + dy * Le * 0.2 + dx * 1.5);
+        ctx.lineTo(px + dx * Le - dy * 1.5, py + dy * Le + dx * 1.5);
         ctx.stroke();
         ctx.fillStyle = "#1a1c20";
         ctx.beginPath();
-        ctx.arc(px, py, Math.max(5, L * 0.028), 0, Math.PI * 2);
+        ctx.arc(px, py, Math.max(5, Le * 0.028), 0, Math.PI * 2);
         ctx.fill();
       }
       raf = requestAnimationFrame(frame);
@@ -729,8 +790,15 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [jeep]);
-  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
+  }, [jeep, speedoRef]);
+  // Compare mode: the left half of the view is the dry, sunny lane, so no drops or wiper blades there.
+  return (
+    <canvas
+      ref={ref}
+      className="absolute inset-0 h-full w-full"
+      style={rightOnly ? { clipPath: "inset(0 0 0 50%)" } : undefined}
+    />
+  );
 }
 // Windshield frame and dashboard drawn over the 3D view for the driver's seat.
 function DriverHud({
@@ -741,6 +809,7 @@ function DriverHud({
   crash,
   runKey,
   wet,
+  split = false,
 }: {
   vehicle: VehicleId;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -749,12 +818,13 @@ function DriverHud({
   crash: boolean;
   runKey: number;
   wet: boolean;
+  split?: boolean;
 }) {
   const spec = VEHICLES[vehicle];
   const bike = spec.shape === "motorcycle";
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      {!bike && <Windshield wet={wet} wipers={wet} jeep={spec.shape === "jeepney"} />}
+      {!bike && <Windshield wet={wet} wipers={wet} jeep={spec.shape === "jeepney"} speedoRef={speedoRef} rightOnly={split} />}
       {/* run cues: drawn under the cabin so pillars and dash stay in front */}
       {phase === "braking" && <div className="hud-brake-vignette absolute inset-0" />}
       {phase === "done" && crash && <div key={runKey} className="hud-crash-flash absolute inset-0" />}
@@ -799,6 +869,7 @@ export default function CalcuBreak() {
   const [abs, setAbs] = useState(true);
   const [gradePct, setGradePct] = useState(0);
   const [surface, setSurface] = useState<SurfaceId>("wet");
+  const [weather, setWeather] = useState<WeatherId>("rain");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const [reactionS, setReactionS] = useState(1.5);
@@ -808,7 +879,7 @@ export default function CalcuBreak() {
   const [showGhost, setShowGhost] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
-  const [pov, setPov] = useState<Pov>("chase");
+  const [chosenPov, setPov] = useState<Pov>("chase");
   const speedoRef = useRef<HTMLDivElement>(null);
   const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
@@ -921,6 +992,9 @@ export default function CalcuBreak() {
       if (tMax < 5) hints.push(`Slowest reaction that still works: ${tMax.toFixed(1)} s.`);
     }
   }
+  // Compare mode splits the road into two weathers, which the driver's-seat view cannot show.
+  const compare = showGhost && surface !== "dry";
+  const pov: Pov = compare && chosenPov === "driver" ? "chase" : chosenPov;
   const running = phase === "approach" || phase === "reacting" || phase === "braking";
 
   return (
@@ -929,7 +1003,7 @@ export default function CalcuBreak() {
         <nav
           aria-label="Camera view"
           data-tour="camera"
-          className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur max-sm:top-16"
+          className="camera-dock absolute left-1/2 top-3 z-20 -translate-x-1/2 max-sm:top-16"
         >
           {POVS.map((v) => (
             <button
@@ -937,10 +1011,11 @@ export default function CalcuBreak() {
               type="button"
               onClick={() => setPov(v.id)}
               aria-pressed={pov === v.id}
-              className={`rounded-full px-3 py-1 text-xs font-semibold tracking-wide transition ${
-                pov === v.id ? "bg-[#ffc21a] text-black" : "text-white/75 hover:bg-white/10 hover:text-white"
-              }`}
+              disabled={compare && v.id === "driver"}
+              title={compare && v.id === "driver" ? "Not available while comparing roads. Turn off Compare to use the driver's seat." : undefined}
+              className="camkey"
             >
+              <CamIcon id={v.id} />
               {v.label}
             </button>
           ))}
@@ -949,6 +1024,7 @@ export default function CalcuBreak() {
           vehicle={vehicle}
           condition={condition}
           surface={surface}
+          weather={weather}
           speedKmh={speedKmh}
           massKg={massKg}
           passengers={isJeep ? people : 0}
@@ -983,7 +1059,7 @@ export default function CalcuBreak() {
           <p className="text-xs text-white/60">See how far you really need to stop.</p>
           {showGhost && surface !== "dry" && (
             <p className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
-              Left lane: dry and sunny · Right lane: {SURFACES[surface].label.toLowerCase()}
+              Left lane: dry and sunny · Right lane: {SURFACES[surface].label.toLowerCase()}{weather !== "clear" ? `, ${WEATHERS[weather].label.toLowerCase()}` : ""}
             </p>
           )}
         </div>
@@ -995,7 +1071,8 @@ export default function CalcuBreak() {
             phase={phase}
             crash={impact > 0}
             runKey={runId}
-            wet={surface === "wet"}
+            wet={weather === "rain"}
+            split={showGhost && surface !== "dry"}
           />
         )}
         <div className="sr-only" aria-live="polite">
@@ -1183,6 +1260,19 @@ export default function CalcuBreak() {
               </PushButton>
             ))}
           </div>
+        </Module>
+
+        <Module title="Weather" tour="setup">
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.keys(WEATHERS) as WeatherId[]).map((id) => (
+              <PushButton key={id} active={weather === id} onClick={() => edit(setWeather)(id)}>
+                {WEATHERS[id].label}
+              </PushButton>
+            ))}
+          </div>
+          <p className="engrave mt-1.5 text-center text-[11px]">
+            {WEATHERS[weather].note}. Weather changes what you see; the road surface sets the grip.
+          </p>
         </Module>
 
         {/* Settings */}

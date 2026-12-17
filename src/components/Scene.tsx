@@ -19,6 +19,7 @@ import {
   type BrakeInput,
   type ConditionId,
   type SurfaceId,
+  type WeatherId,
   type VehicleId,
 } from "@/lib/physics";
 
@@ -30,6 +31,7 @@ export type SceneProps = {
   vehicle: VehicleId;
   condition: ConditionId; // age and wear: tyres, brakes and paint
   surface: SurfaceId;
+  weather: WeatherId; // sky and visibility only; grip comes from the surface
   speedKmh: number;
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
@@ -301,13 +303,15 @@ function agedPaint(hex: string, condition: ConditionId): string {
 const RESULT_DELAY_S = 1; // pause between the vehicle stopping or crashing and the result appearing
 
 function World(props: SceneProps) {
-  const { vehicle, condition, surface, speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, condition, surface, weather, speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
   // Compare mode splits the scene down the centre line: dry and sunny on the left, your weather on the right.
   const split = showGhost && surface !== "dry";
   const mainZ = split ? LANE_Z : -LANE_Z;
   const ghostZ = -mainZ;
-  const lookWet = surface === "wet" && !split; // overall lighting; in compare mode it stays sunny
+  const rainy = weather === "rain";
+  const foggy = weather === "fog" && !split; // compare mode keeps the left lane sunny, so no fog there
+  const lookWet = (rainy && !split) || foggy; // overall lighting; in compare mode it stays sunny
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
   const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct };
@@ -505,8 +509,8 @@ function World(props: SceneProps) {
   return (
     <>
       <color attach="background" args={["#bcd9ee"]} />
-      <fog attach="fog" args={["#aecbe0", 80, 300]} />
-      <Sky wet={surface === "wet" && !split} split={split && surface === "wet"} />
+      <fog attach="fog" args={["#aecbe0", foggy ? 6 : 80, foggy ? 120 : 300]} />
+      <Sky wet={(rainy && !split) || foggy} split={split && rainy} />
       <hemisphereLight args={["#cfe4ff", "#2a3a2a", lookWet ? 1.0 : 1.2]} />
       <directionalLight
         position={[SUN_DIR.x * 60, SUN_DIR.y * 60, SUN_DIR.z * 60]}
@@ -517,7 +521,7 @@ function World(props: SceneProps) {
 
       <Road surface={surface} split={split} />
       <Scenery hideNearRight={pov === "side"} wet={lookWet} />
-      {surface === "wet" && <Rain rightOnly={split} />}
+      {rainy && <Rain rightOnly={split} />}
       <Barrier x={obstacle} />
       <StartMarker startM={startM} maxM={Math.min(MAX_START, obstacle - 5)} runId={runId} onPick={onPickStart} />
 
