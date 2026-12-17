@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   AVG_PERSON_KG,
+  BRAKE_RAMP_S,
+  CONDITIONS,
+  CONDITION_IDS,
+  brakeForceN,
+  gripFactor,
   impactSpeedKmh,
   kineticEnergyKJ,
   maxReactionS,
@@ -9,6 +14,7 @@ import {
   positionAt,
   speedAtKmh,
   stoppingDistances,
+  brakeInputFor,
 } from "./physics";
 
 // Expected values are worked by hand from d = v^2 / (2 * mu * g), g = 9.81.
@@ -181,6 +187,63 @@ describe("pedal strength and brake build-up", () => {
   });
 });
 
+describe("ABS, slope and tyres", () => {
+  const base = { speedKmh: 60, mu: 0.7, reactionS: 1.5 };
+
+  it("slope: downhill lengthens and uphill shortens the stop", () => {
+    const flat = stoppingDistances(base).brakingM;
+    const down = stoppingDistances({ ...base, gradePct: -10 }).brakingM;
+    const up = stoppingDistances({ ...base, gradePct: 10 }).brakingM;
+    expect(down).toBeGreaterThan(flat);
+    expect(up).toBeLessThan(flat);
+  });
+
+  it("slope: 10% downhill on dry gives v^2/(2 g (mu cos - sin))", () => {
+    const th = Math.atan(0.1);
+    const a = 9.81 * (0.7 * Math.cos(th) - Math.sin(th));
+    expect(stoppingDistances({ ...base, gradePct: -10 }).brakingM).toBeCloseTo(277.78 / (2 * a), 1);
+  });
+
+  it("locked wheels slide at a lower friction: 0.8 x grip -> 1.25x the distance", () => {
+    const abs = stoppingDistances({ ...base, abs: true }).brakingM;
+    const locked = stoppingDistances({ ...base, abs: false, slideRatio: 0.8 });
+    expect(locked.limit).toBe("locked");
+    expect(locked.brakingM).toBeCloseTo(abs / 0.8, 3);
+  });
+
+  it("ABS makes no difference when the brakes, not the tyres, are the limit", () => {
+    const light = { ...base, pedal: 0.4, massKg: 1540, brakeForceN: 12000 };
+    expect(stoppingDistances({ ...light, abs: false }).brakingM).toBeCloseTo(
+      stoppingDistances({ ...light, abs: true }).brakingM,
+      6,
+    );
+  });
+
+  it("flags a stop that is impossible: weak brakes on a steep downhill", () => {
+    const d = stoppingDistances({ ...base, pedal: 0.1, massKg: 1500, brakeForceN: 12000, gradePct: -15 });
+    expect(d.canStop).toBe(false);
+  });
+
+  it("an old vehicle needs clearly more road than a new one on a wet road", () => {
+    const mk = (condition: "new" | "old") =>
+      stoppingDistances(
+        brakeInputFor({
+          vehicle: "vios",
+          surface: "wet",
+          speedKmh: 60,
+          reactionS: 1.5,
+          pedal: 1,
+          massKg: 1200,
+          condition,
+          abs: true,
+          gradePct: 0,
+        }),
+      );
+    expect(mk("old").brakingM).toBeGreaterThan(mk("new").brakingM * 1.4);
+    expect(mk("old").totalM).toBeGreaterThan(mk("new").totalM);
+  });
+});
+
 describe("what-would-have-saved-you helpers", () => {
   const base = { mu: 0.4, reactionS: 1.5 };
   it("the max safe speed stops exactly at the gap", () => {
@@ -196,5 +259,30 @@ describe("what-would-have-saved-you helpers", () => {
 
   it("is negative when braking alone needs more than the gap", () => {
     expect(maxReactionS({ speedKmh: 100, mu: 0.4, reactionS: 1.5 }, 20)).toBeLessThan(0);
+  });
+});
+
+describe("vehicle condition", () => {
+  it("a brand-new vehicle changes nothing", () => {
+    expect(gripFactor("new", "wet")).toBe(1);
+    expect(brakeForceN("corolla", "new")).toBe(brakeForceN("corolla"));
+  });
+
+  it("older vehicles stop in a longer distance, step by step", () => {
+    const dist = CONDITION_IDS.map((c) =>
+      stoppingDistances({
+        speedKmh: 60,
+        mu: 0.7 * gripFactor(c, "dry"),
+        reactionS: 1.5,
+        massKg: 1300,
+        brakeForceN: brakeForceN("corolla", c),
+        rampS: BRAKE_RAMP_S * CONDITIONS[c].ramp,
+      }).totalM,
+    );
+    for (let i = 1; i < dist.length; i++) expect(dist[i]).toBeGreaterThan(dist[i - 1]);
+  });
+
+  it("worn tyres lose more grip on a wet road than a dry one", () => {
+    expect(gripFactor("old", "wet")).toBeLessThan(gripFactor("old", "dry"));
   });
 });

@@ -11,12 +11,13 @@ import Sky, { SUN_DIR } from "./Sky";
 import {
   SURFACES,
   VEHICLES,
-  brakeForceN,
-  BRAKE_RAMP_S,
+  brakeInputFor,
+  CONDITIONS,
   positionAt,
   speedAtKmh,
   stoppingDistances,
   type BrakeInput,
+  type ConditionId,
   type SurfaceId,
   type VehicleId,
 } from "@/lib/physics";
@@ -27,12 +28,15 @@ export type Phase = "idle" | "approach" | "reacting" | "braking" | "done";
 
 export type SceneProps = {
   vehicle: VehicleId;
+  condition: ConditionId; // age and wear: tyres, brakes and paint
   surface: SurfaceId;
   speedKmh: number;
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
   reactionS: number;
   pedal: number; // brake pedal pressure 0..1
+  abs: boolean;
+  gradePct: number;
   obstacleM: number; // fixed position of the obstacle, metres from the start line
   startM: number; // where on the road the driver reacts and brakes
   onPickStart: (m: number) => void;
@@ -259,14 +263,26 @@ function StartMarker({ startM, maxM, runId, onPick }: { startM: number; maxM: nu
   );
 }
 
+// Paint ages: it fades, loses saturation and picks up a dusty, rust-brown cast.
+function agedPaint(hex: string, condition: ConditionId): string {
+  const w = CONDITIONS[condition].wear;
+  if (w === 0) return hex;
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  const dull = new THREE.Color().setHSL(hsl.h, hsl.s * (1 - 0.55 * w), hsl.l * (1 - 0.18 * w) + 0.04 * w);
+  return "#" + dull.lerp(new THREE.Color("#7a5a3e"), 0.3 * w).getHexString();
+}
+
 function World(props: SceneProps) {
-  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, pedal, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, condition, surface, speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
-  const brake = { speedKmh, reactionS, pedal, massKg, brakeForceN: brakeForceN(vehicle), rampS: BRAKE_RAMP_S };
-  const main: BrakeInput = { ...brake, mu: SURFACES[surface].mu };
-  const ghost: BrakeInput = { ...brake, mu: SURFACES.dry.mu };
+  const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct };
+  const main: BrakeInput = brakeInputFor(cond);
+  const ghost: BrakeInput = brakeInputFor(cond, "dry");
+  const paint = useMemo(() => agedPaint(VEHICLES[vehicle].color, condition), [vehicle, condition]);
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
   const tEnd = lead + reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8;
@@ -334,7 +350,7 @@ function World(props: SceneProps) {
       [skidR, MAIN_Z + 0.7],
     ] as const) {
       if (ref.current) {
-        ref.current.visible = skidLen > 0.05;
+        ref.current.visible = skidLen > 0.05 && mainStop.limit === "locked";
         ref.current.scale.x = Math.max(skidLen, 0.001);
         ref.current.position.set(startM + mainStop.reactionM + skidLen / 2, 0.015, z);
       }
@@ -490,7 +506,7 @@ function World(props: SceneProps) {
       </group>
 
       <group ref={mainRef} position={[0, 0, MAIN_Z]}>
-        <Vehicle type={vehicle} color={VEHICLES[vehicle].color} rig={mainRig} passengers={passengers} />
+        <Vehicle type={vehicle} color={paint} rig={mainRig} passengers={passengers} />
       </group>
 
       {showGhost && surface !== "dry" && (

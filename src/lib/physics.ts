@@ -90,9 +90,36 @@ export const BRAKE_SIZING = 1.2; // brakes are sized to lock the tyres on dry ro
 const MU_DRY_DESIGN = 0.7;
 
 // Total braking force at a full pedal (N), sized for the vehicle's rated gross mass.
-export function brakeForceN(id: VehicleId): number {
+export function brakeForceN(id: VehicleId, condition: ConditionId = "new"): number {
   const v = VEHICLES[id];
-  return BRAKE_SIZING * MU_DRY_DESIGN * G * (v.massKg + v.maxPayloadKg);
+  return BRAKE_SIZING * MU_DRY_DESIGN * G * (v.massKg + v.maxPayloadKg) * CONDITIONS[condition].brakes;
+}
+
+// ---- Vehicle condition ------------------------------------------------------------------
+// Age and wear change how well the vehicle stops, independent of the road:
+//   grip    - tyre tread and rubber hardening scale the tyre-road friction (and hurt more on wet/muddy
+//             roads, where tread has to clear water and mud)
+//   brakes  - worn pads, glazed discs and weak hydraulics scale the braking force at a full pedal
+//   ramp    - sticky calipers and spongy lines make the brakes slower to bite (multiplies the build-up)
+// The factors are illustrative round numbers for teaching, not measured data.
+export type ConditionId = "new" | "good" | "used" | "worn" | "old";
+
+export const CONDITIONS: Record<
+  ConditionId,
+  { label: string; age: string; grip: number; brakes: number; ramp: number; wear: number; note: string }
+> = {
+  new: { label: "Brand new", age: "0 yr", grip: 1, brakes: 1, ramp: 1, wear: 0, note: "Fresh tyres and brakes" },
+  good: { label: "Good", age: "~3 yr", grip: 0.96, brakes: 0.96, ramp: 1.1, wear: 0.2, note: "Light wear, well kept" },
+  used: { label: "Used", age: "~8 yr", grip: 0.88, brakes: 0.85, ramp: 1.3, wear: 0.45, note: "Half-worn tyres, tired pads" },
+  worn: { label: "Worn", age: "~15 yr", grip: 0.78, brakes: 0.7, ramp: 1.7, wear: 0.72, note: "Thin tread, fading brakes" },
+  old: { label: "Very old", age: "25+ yr", grip: 0.65, brakes: 0.55, ramp: 2.3, wear: 1, note: "Bald tyres, weak, slow brakes" },
+};
+export const CONDITION_IDS = Object.keys(CONDITIONS) as ConditionId[];
+
+// Tyre-road friction after wear. Worn tread loses more on wet or muddy roads.
+export function gripFactor(c: ConditionId, surface: SurfaceId): number {
+  const loss = 1 - CONDITIONS[c].grip;
+  return 1 - loss * (surface === "dry" ? 1 : 1.5);
 }
 
 export type BrakeInput = {
@@ -103,6 +130,9 @@ export type BrakeInput = {
   massKg?: number; // total mass; with brakeForceN enables the brake-limited case
   brakeForceN?: number;
   rampS?: number; // brake build-up time, default 0 (instant)
+  gradePct?: number; // road slope in percent: + uphill, - downhill (default 0)
+  abs?: boolean; // anti-lock brakes (default true). Off: a pedal harder than grip locks the wheels
+  slideRatio?: number; // sliding friction / peak friction, used when the wheels lock (default 0.8)
 };
 
 export type StoppingDistances = {
@@ -111,19 +141,66 @@ export type StoppingDistances = {
   totalM: number;
   brakingS: number; // time from first brake contact to standstill, including the build-up
   decelMs2: number; // steady deceleration
-  limit: "grip" | "brakes";
+  limit: "grip" | "brakes" | "locked";
+  canStop: boolean; // false when the slope and weak brakes leave no real deceleration
 };
+
+// Sliding (locked-wheel) friction as a share of peak friction.
+export const SLIDE_RATIO: Record<SurfaceId, number> = { dry: 0.8, wet: 0.7, muddy: 0.85 };
+
+export type Conditions = {
+  vehicle: VehicleId;
+  surface: SurfaceId;
+  speedKmh: number;
+  reactionS: number;
+  pedal: number; // 0..1
+  massKg: number;
+  condition: ConditionId; // age and wear: tyre grip, brake force, brake build-up
+  abs: boolean;
+  gradePct: number;
+};
+
+// Everything the braking model needs, from the user's settings. Pass `surface` to override it
+// (used for the dry-road comparison run).
+export function brakeInputFor(c: Conditions, surface: SurfaceId = c.surface): BrakeInput {
+  return {
+    speedKmh: c.speedKmh,
+    mu: SURFACES[surface].mu * gripFactor(c.condition, surface),
+    reactionS: c.reactionS,
+    pedal: c.pedal,
+    massKg: c.massKg,
+    brakeForceN: brakeForceN(c.vehicle, c.condition),
+    rampS: BRAKE_RAMP_S * CONDITIONS[c.condition].ramp,
+    gradePct: c.gradePct,
+    abs: c.abs,
+    slideRatio: SLIDE_RATIO[surface],
+  };
+}
 
 const toMs = (kmh: number) => kmh / 3.6;
 const toKmh = (ms: number) => ms * 3.6;
 
-export function decelOf(input: BrakeInput): { a: number; limit: "grip" | "brakes" } {
-  const grip = input.mu * G;
-  if (input.massKg && input.brakeForceN) {
-    const brake = (input.pedal ?? 1) * input.brakeForceN / input.massKg;
-    if (brake < grip) return { a: brake, limit: "brakes" };
+const MIN_DECEL = 0.1; // m/s^2 floor so a hopeless downhill gives a huge but finite distance
+
+export function decelOf(input: BrakeInput): { a: number; limit: "grip" | "brakes" | "locked"; canStop: boolean } {
+  const th = Math.atan((input.gradePct ?? 0) / 100);
+  const grip = input.mu * G * Math.cos(th); // slope takes some of the weight off the tyres
+  const brake = input.massKg && input.brakeForceN ? ((input.pedal ?? 1) * input.brakeForceN) / input.massKg : Infinity;
+  let a: number;
+  let limit: "grip" | "brakes" | "locked";
+  if (brake < grip) {
+    a = brake;
+    limit = "brakes";
+  } else if (input.abs === false) {
+    a = grip * (input.slideRatio ?? 0.8); // wheels lock and slide
+    limit = "locked";
+  } else {
+    a = grip;
+    limit = "grip";
   }
-  return { a: grip, limit: "grip" };
+  a += G * Math.sin(th); // gravity helps uphill, works against you downhill
+  const canStop = a > MIN_DECEL;
+  return { a: Math.max(a, MIN_DECEL), limit, canStop };
 }
 
 // State t seconds after brake contact (t >= 0): distance and speed, clamped at standstill.
@@ -149,10 +226,10 @@ function brakeState(input: BrakeInput, t: number) {
 
 export function stoppingDistances(input: BrakeInput): StoppingDistances {
   const v = toMs(input.speedKmh);
-  const { a, limit } = decelOf(input);
+  const { a, limit, canStop } = decelOf(input);
   const end = brakeState(input, Infinity);
   const reactionM = v * input.reactionS;
-  return { reactionM, brakingM: end.dist, totalM: reactionM + end.dist, brakingS: end.T, decelMs2: a, limit };
+  return { reactionM, brakingM: end.dist, totalM: reactionM + end.dist, brakingS: end.T, decelMs2: a, limit, canStop };
 }
 
 // Distance travelled (m) t seconds after the hazard appears.

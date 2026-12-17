@@ -10,12 +10,14 @@ import {
   vehiclesIn,
   impactSpeedKmh,
   kineticEnergyKJ,
-  brakeForceN,
-  BRAKE_RAMP_S,
+  brakeInputFor,
+  CONDITIONS,
+  CONDITION_IDS,
   maxReactionS,
   maxSafeSpeedKmh,
   passengersFor,
   stoppingDistances,
+  type ConditionId,
   type SurfaceId,
   type VehicleCategory,
   type VehicleId,
@@ -785,6 +787,9 @@ function DriverHud({
 
 export default function CalcuBreak() {
   const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
+  const [condition, setCondition] = useState<ConditionId>("new");
+  const [abs, setAbs] = useState(true);
+  const [gradePct, setGradePct] = useState(0);
   const [surface, setSurface] = useState<SurfaceId>("wet");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
@@ -848,18 +853,12 @@ export default function CalcuBreak() {
   const payload = Math.min(payloadKg, payMax);
   const people = passengersFor(payload);
   const massKg = spec.massKg + payload;
-  const baseMu = SURFACES[surface].mu;
-  const mu = baseMu;
-  // Deceleration is the weaker of tyre grip (mu*g) and the brakes (pedal * force / total mass).
-  const input = {
-    speedKmh,
-    mu,
-    reactionS,
-    pedal: pedalPct / 100,
-    massKg,
-    brakeForceN: brakeForceN(vehicle),
-    rampS: BRAKE_RAMP_S,
-  };
+  const cond = CONDITIONS[condition];
+  // Deceleration is the weaker of tyre grip (mu*g) and the brakes (pedal * force / total mass),
+  // adjusted for age and wear, slope and (without ABS) locked wheels.
+  const conditions = { vehicle, surface, speedKmh, reactionS, pedal: pedalPct / 100, massKg, condition, abs, gradePct };
+  const input = brakeInputFor(conditions);
+  const mu = input.mu;
   const d = stoppingDistances(input);
   const obstacleM = Math.max(obstacleAt - startM, 1); // gap from the brake point to the obstacle
   const impact = impactSpeedKmh(input, obstacleM);
@@ -887,10 +886,25 @@ export default function CalcuBreak() {
             `Press the pedal harder: you used ${pedalPct}%. At full pedal the tyres are the limit and you would need ${full.totalM.toFixed(1)} m instead of ${d.totalM.toFixed(1)} m${full.totalM <= obstacleM ? ", enough to stop in time" : ""}.`,
           );
       }
+      if (condition !== "new") {
+        const fresh = stoppingDistances(brakeInputFor({ ...conditions, condition: "new" }));
+        if (fresh.totalM <= obstacleM)
+          hints.push(`Age cost you the stop: a brand-new ${spec.label} would have stopped ${(obstacleM - fresh.totalM).toFixed(1)} m short (needs ${fresh.totalM.toFixed(1)} m vs ${d.totalM.toFixed(1)} m).`);
+      }
+      if (d.limit === "locked") {
+        const withAbs = stoppingDistances(brakeInputFor({ ...conditions, abs: true }));
+        if (withAbs.totalM < d.totalM)
+          hints.push(`Your wheels locked and slid. With ABS you would have needed ${withAbs.totalM.toFixed(1)} m instead of ${d.totalM.toFixed(1)} m${withAbs.totalM <= obstacleM ? ", enough to stop in time" : ""}.`);
+      }
+      if (gradePct < 0) {
+        const flat = stoppingDistances(brakeInputFor({ ...conditions, gradePct: 0 }));
+        hints.push(`Downhill cost you ${(d.totalM - flat.totalM).toFixed(1)} m of extra stopping distance. On the flat you needed ${flat.totalM.toFixed(1)} m.`);
+      }
+      if (!d.canStop) hints.push("These brakes cannot hold the vehicle on this slope at this pedal pressure. Press harder or pick a gentler slope.");
       const latest = Math.floor(obstacleAt - d.totalM);
       if (latest >= 0 && latest < startM) hints.push(`Start braking by ${latest} m from the start line (you braked at ${startM} m).`);
       if (surface !== "dry") {
-        const dry = stoppingDistances({ ...input, mu: SURFACES.dry.mu });
+        const dry = stoppingDistances(brakeInputFor(conditions, "dry"));
         if (dry.totalM <= obstacleM) hints.push(`On a dry road you would have stopped ${(obstacleM - dry.totalM).toFixed(1)} m short.`);
       }
     } else {
@@ -907,12 +921,15 @@ export default function CalcuBreak() {
       <section className="relative min-h-0" data-tour="scene">
         <Scene
           vehicle={vehicle}
+          condition={condition}
           surface={surface}
           speedKmh={speedKmh}
           massKg={massKg}
           passengers={isJeep ? people : 0}
           reactionS={reactionS}
           pedal={pedalPct / 100}
+          abs={abs}
+          gradePct={gradePct}
           obstacleM={obstacleAt}
           startM={startM}
           onPickStart={(m) => {
@@ -1017,7 +1034,7 @@ export default function CalcuBreak() {
               <dd className="text-right font-semibold">{obstacleM.toFixed(1)} m</dd>
               <dt className="text-white/60">Deceleration</dt>
               <dd className="text-right font-semibold">
-                {d.decelMs2.toFixed(2)} m/s² ({d.limit === "grip" ? "grip" : "brake"}-limited)
+                {d.decelMs2.toFixed(2)} m/s² ({d.limit === "grip" ? "grip" : d.limit === "locked" ? "wheels locked" : "brake"}-limited)
               </dd>
               <dt className="text-white/60">Braking time</dt>
               <dd className="text-right font-semibold">{d.brakingS.toFixed(1)} s</dd>
@@ -1112,6 +1129,25 @@ export default function CalcuBreak() {
               ))}
             </select>
           </label>
+          <div className="mt-3">
+            <span className="engrave">Condition</span>
+            <div className="mt-1 grid grid-cols-5 gap-1.5">
+              {CONDITION_IDS.map((id) => (
+                <PushButton key={id} active={condition === id} onClick={() => edit(setCondition)(id)}>
+                  <span className="text-[10px] leading-tight">{CONDITIONS[id].label}</span>
+                </PushButton>
+              ))}
+            </div>
+            <p className="engrave mt-1.5 text-center text-[11px]">
+              {cond.age} · {cond.note}
+              {condition !== "new" && (
+                <>
+                  {" "}
+                  (tyre grip ×{cond.grip.toFixed(2)}, brakes ×{cond.brakes.toFixed(2)})
+                </>
+              )}
+            </p>
+          </div>
         </Module>
 
         <Module title="2 · Road surface" tour="setup">
@@ -1143,7 +1179,15 @@ export default function CalcuBreak() {
               <p className="engrave mt-1 text-center text-[11px]">
                 {d.limit === "grip"
                   ? "Tyre grip is the limit: pressing harder will not stop you sooner"
-                  : "Brake force is the limit: more pedal or less load stops you sooner"}
+                  : d.limit === "locked"
+                    ? "Wheels are locking and sliding: ease off or switch ABS on"
+                    : "Brake force is the limit: more pedal or less load stops you sooner"}
+              </p>
+            </div>
+            <div>
+              <Fader label="Road slope" value={gradePct} unit="%" min={-15} max={15} step={1} onChange={edit(setGradePct)} />
+              <p className="engrave mt-1 text-center text-[11px]">
+                {gradePct === 0 ? "Flat" : gradePct < 0 ? `${-gradePct}% downhill` : `${gradePct}% uphill`} (physics only, the road is drawn flat)
               </p>
             </div>
             <div>
@@ -1205,6 +1249,7 @@ export default function CalcuBreak() {
             <Toggle hint="Shows a faded copy of your vehicle braking on dry asphalt at the same speed, so you can see how much farther the wet or muddy road costs you." label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle hint="Plays the run at about a third of real speed so you can watch the reaction and braking phases." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
             <Toggle hint="After the run, the chase camera moves in on the space left between the vehicle and the obstacle. Only affects the chase view." label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
+            <Toggle hint="Anti-lock brakes pulse the brakes so the wheels keep rolling and gripping. Switch off to see what happens when a hard stab on the pedal locks the wheels and they slide, which gives a longer stop." label="ABS" checked={abs} onChange={edit(setAbs)} />
             <Toggle hint="Turns the windshield wipers on. Visible in the driver view when the road is wet." label="Wipers" checked={wipers} onChange={setWipers} />
           </div>
         </Module>
@@ -1216,8 +1261,10 @@ export default function CalcuBreak() {
             <p className="digits text-[13px] text-white">stop = v·t_react + ramp + v₁² / (2a)</p>
             <p>
               v is speed in m/s, μ is tire-road friction ({SURFACES[surface].label.toLowerCase()}: μ ={" "}
-              {baseMu}), g = 9.81 m/s². After your reaction time the brakes build up over{" "}
-              {BRAKE_RAMP_S} s (deceleration ramps from 0 to a), then hold steady until you stop.
+              {mu.toFixed(2)}{condition !== "new" ? `, after tyre wear on a ${cond.label.toLowerCase()} vehicle` : ""}), g = 9.81 m/s². After
+              your reaction time the brakes build up over {(input.rampS ?? 0).toFixed(2)} s (deceleration ramps from 0 to a),
+              then hold steady until you stop. An older vehicle has worn tyres (less μ) and tired brakes
+              (less F_brake, slower to bite).
               Double your speed and braking distance becomes about 4 times longer.
             </p>
             <p className="digits text-[13px] text-white">energy = ½ · m · v²</p>
