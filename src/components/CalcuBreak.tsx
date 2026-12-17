@@ -978,6 +978,11 @@ export default function CalcuBreak() {
   // Compare mode splits the road into two surfaces, which the driver's-seat view cannot show.
   const compare = showGhost && compareSurface !== surface;
   const pov: Pov = compare && chosenPov === "driver" ? "chase" : chosenPov;
+  // Pedal pressure at which the tyres, not the brakes, become the limit.
+  const satPct = Math.min(
+    100,
+    Math.round(((input.mu * (abs ? (input.absEfficiency ?? 1) : 1) * 9.81 * Math.cos(Math.atan(gradePct / 100)) * (input.massKg ?? massKg)) / (input.brakeForceN || Infinity)) * 100),
+  );
   const running = phase === "approach" || phase === "braking";
 
   return (
@@ -986,7 +991,7 @@ export default function CalcuBreak() {
         <nav
           aria-label="Camera view"
           data-tour="camera"
-          className="camera-dock absolute left-1/2 top-3 z-20 -translate-x-1/2 max-sm:top-16"
+          className="camera-dock absolute left-1/2 top-3 z-20 -translate-x-1/2 max-sm:top-11"
         >
           {POVS.map((v) => (
             <button
@@ -1003,7 +1008,7 @@ export default function CalcuBreak() {
             </button>
           ))}
         </nav>
-        <div className="road-dock absolute left-3 top-36 z-20 max-sm:top-44" data-tour="road" role="group" aria-label="Road surface">
+        <div className="road-dock absolute left-3 top-36 z-20 max-sm:left-2 max-sm:top-[7.25rem]" data-tour="road" role="group" aria-label="Road surface">
           {[
             { label: compare || showGhost ? "Right lane" : "Road surface", value: surface, set: setSurface },
             ...(showGhost ? [{ label: "Left lane", value: compareSurface, set: setCompareSurface }] : []),
@@ -1047,18 +1052,18 @@ export default function CalcuBreak() {
           runId={runId}
           onPhase={setPhase}
         />
-        <div className="pointer-events-none absolute left-4 top-4 z-10">
-          <h1 className="text-xl font-semibold tracking-tight">CalcuBreak</h1>
+        <div className="pointer-events-none absolute left-4 top-4 z-10 max-sm:left-3 max-sm:top-2.5">
+          <h1 className="text-xl font-semibold tracking-tight max-sm:text-base">CalcuBreak</h1>
           <button
             type="button"
             onClick={() => setTour(0)}
-            className="pointer-events-auto mt-1 rounded-full border border-white/25 bg-black/30 px-2.5 py-0.5 text-[11px] text-white/80 transition hover:border-white/60 hover:text-white"
+            className="pointer-events-auto mt-1 rounded-full max-sm:hidden border border-white/25 bg-black/30 px-2.5 py-0.5 text-[11px] text-white/80 transition hover:border-white/60 hover:text-white"
           >
             ? How it works
           </button>
-          <p className="text-xs text-white/60">See how far you really need to stop.</p>
+          <p className="text-xs text-white/60 max-sm:hidden">See how far you really need to stop.</p>
           {compare && (
-            <p className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
+            <p className="mt-2 inline-block rounded bg-white/10 max-sm:hidden px-2 py-0.5 text-xs text-white/80">
               Left lane: {SURFACES[compareSurface].label.toLowerCase()} · Right lane: {SURFACES[surface].label.toLowerCase()}
             </p>
           )}
@@ -1253,7 +1258,7 @@ export default function CalcuBreak() {
               <Fader label="Brake pedal pressure" value={pedalPct} unit="%" min={10} max={100} step={5} onChange={edit(setPedalPct)} />
               <p className="engrave mt-1 text-center text-[11px]">
                 {d.limit === "grip"
-                  ? "Tyre grip is the limit: pressing harder will not stop you sooner"
+                  ? `Tyre grip maxes out at ${satPct}% pedal on this road: pressing harder will not stop you sooner`
                   : d.limit === "locked"
                     ? "Wheels are locking and sliding: ease off or switch ABS on"
                     : "Brake force is the limit: more pedal or less load stops you sooner"}

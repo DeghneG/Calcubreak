@@ -134,6 +134,9 @@ export type BrakeInput = {
   gradePct?: number; // road slope in percent: + uphill, - downhill (default 0)
   abs?: boolean; // anti-lock brakes (default true). Off: a pedal harder than grip locks the wheels
   slideRatio?: number; // sliding friction / peak friction, used when the wheels lock (default 0.8)
+  absEfficiency?: number; // share of peak grip ABS actually uses (default 1 = ideal)
+  rollingCoeff?: number; // rolling resistance coefficient (default 0)
+  dragCdA?: number; // aerodynamic drag area Cd*A in m^2 (default 0 = no drag)
 };
 
 export type StoppingDistances = {
@@ -147,7 +150,28 @@ export type StoppingDistances = {
 };
 
 // Sliding (locked-wheel) friction as a share of peak friction.
-export const SLIDE_RATIO: Record<SurfaceId, number> = { dry: 0.8, wet: 0.7, muddy: 0.85 };
+// On loose mud a locked wheel digs in and builds a wedge, so it can out-brake ABS there.
+export const SLIDE_RATIO: Record<SurfaceId, number> = { dry: 0.8, wet: 0.7, muddy: 0.9 };
+
+// ABS pulses the brakes, so it holds a little under peak grip (more is lost on loose surfaces).
+export const ABS_EFFICIENCY: Record<SurfaceId, number> = { dry: 0.95, wet: 0.93, muddy: 0.85 };
+
+// Tyre-road friction falls as speed rises, most on a wet road (water wedges under the tread).
+// Fade is the share of grip lost between 50 km/h and 120 km/h; the value at the start speed is used.
+const SPEED_FADE: Record<SurfaceId, number> = { dry: 0.08, wet: 0.3, muddy: 0.05 };
+export function speedGripFactor(surface: SurfaceId, speedKmh: number): number {
+  const t = Math.min(Math.max((speedKmh - 50) / 70, 0), 1.5);
+  return 1 - SPEED_FADE[surface] * t;
+}
+
+// Share of the tyres' peak grip a whole vehicle can use: with fixed brake bias, weight shifts
+// forward and the lightly loaded rear tyres cannot all be used. Tall or short-wheelbase vehicles
+// lose more, and a motorbike is limited by lifting the rear wheel.
+const AXLE_EFFICIENCY: Record<VehicleShape, number> = { sedan: 0.96, pickup: 0.93, jeepney: 0.92, motorcycle: 0.8 };
+// Aerodynamic drag area Cd*A (m^2) by shape.
+const DRAG_CDA: Record<VehicleShape, number> = { sedan: 0.68, pickup: 1.1, jeepney: 3.0, motorcycle: 0.6 };
+const ROLLING_COEFF = 0.012;
+const AIR_DENSITY = 1.2; // kg/m^3
 
 export type Conditions = {
   vehicle: VehicleId;
@@ -166,7 +190,11 @@ export type Conditions = {
 export function brakeInputFor(c: Conditions, surface: SurfaceId = c.surface): BrakeInput {
   return {
     speedKmh: c.speedKmh,
-    mu: SURFACES[surface].mu * gripFactor(c.condition, surface),
+    mu:
+      SURFACES[surface].mu *
+      gripFactor(c.condition, surface) *
+      speedGripFactor(surface, c.speedKmh) *
+      AXLE_EFFICIENCY[VEHICLES[c.vehicle].shape],
     reactionS: c.reactionS,
     pedal: c.pedal,
     massKg: c.massKg,
@@ -175,6 +203,9 @@ export function brakeInputFor(c: Conditions, surface: SurfaceId = c.surface): Br
     gradePct: c.gradePct,
     abs: c.abs,
     slideRatio: SLIDE_RATIO[surface],
+    absEfficiency: ABS_EFFICIENCY[surface],
+    rollingCoeff: ROLLING_COEFF,
+    dragCdA: DRAG_CDA[VEHICLES[c.vehicle].shape],
   };
 }
 
@@ -189,17 +220,30 @@ export function decelOf(input: BrakeInput): { a: number; limit: "grip" | "brakes
   const brake = input.massKg && input.brakeForceN ? ((input.pedal ?? 1) * input.brakeForceN) / input.massKg : Infinity;
   let a: number;
   let limit: "grip" | "brakes" | "locked";
-  if (brake < grip) {
+  const absGrip = grip * (input.absEfficiency ?? 1);
+  if (input.abs === false) {
+    if (brake < grip) {
+      a = brake;
+      limit = "brakes";
+    } else {
+      a = grip * (input.slideRatio ?? 0.8); // wheels lock and slide
+      limit = "locked";
+    }
+  } else if (brake < absGrip) {
     a = brake;
     limit = "brakes";
-  } else if (input.abs === false) {
-    a = grip * (input.slideRatio ?? 0.8); // wheels lock and slide
-    limit = "locked";
   } else {
-    a = grip;
+    a = absGrip;
     limit = "grip";
   }
   a += G * Math.sin(th); // gravity helps uphill, works against you downhill
+  // Rolling resistance, plus air drag. Drag grows with v^2, so use its average over the stop
+  // (constant deceleration from v0 to 0 averages v^2 to v0^2 / 3) to keep the closed-form timeline.
+  a += (input.rollingCoeff ?? 0) * G * Math.cos(th);
+  if (input.dragCdA && input.massKg) {
+    const v0 = toMs(input.speedKmh);
+    a += (0.5 * AIR_DENSITY * input.dragCdA * (v0 * v0) / 3) / input.massKg;
+  }
   const canStop = a > MIN_DECEL;
   return { a: Math.max(a, MIN_DECEL), limit, canStop };
 }

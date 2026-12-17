@@ -15,6 +15,7 @@ import {
   speedAtKmh,
   stoppingDistances,
   brakeInputFor,
+  speedGripFactor,
 } from "./physics";
 
 // Expected values are worked by hand from d = v^2 / (2 * mu * g), g = 9.81.
@@ -284,5 +285,33 @@ describe("vehicle condition", () => {
 
   it("worn tyres lose more grip on a wet road than a dry one", () => {
     expect(gripFactor("old", "wet")).toBeLessThan(gripFactor("old", "dry"));
+  });
+});
+
+describe("second-order effects", () => {
+  const c = { vehicle: "corolla" as const, surface: "wet" as const, speedKmh: 60, reactionS: 1, pedal: 1, massKg: 1400, condition: "new" as const, abs: true, gradePct: 0 };
+  it("wet grip fades with speed more than dry grip", () => {
+    expect(speedGripFactor("wet", 120)).toBeLessThan(speedGripFactor("dry", 120));
+    expect(speedGripFactor("wet", 40)).toBe(1);
+  });
+  it("ABS holds a little under ideal peak grip", () => {
+    const withAbs = stoppingDistances(brakeInputFor(c)).decelMs2;
+    expect(withAbs).toBeLessThan(0.4 * 9.81 * 1.01);
+  });
+  it("a motorbike cannot use as much grip as a car", () => {
+    const car = stoppingDistances(brakeInputFor({ ...c, surface: "dry" })).decelMs2;
+    const bike = stoppingDistances(brakeInputFor({ ...c, surface: "dry", vehicle: "sportbike", massKg: 260 })).decelMs2;
+    expect(bike).toBeLessThan(car);
+  });
+  it("drag and rolling resistance shorten the stop slightly", () => {
+    const i = brakeInputFor({ ...c, surface: "dry" });
+    const plain = stoppingDistances({ ...i, rollingCoeff: 0, dragCdA: 0 }).brakingM;
+    expect(stoppingDistances(i).brakingM).toBeLessThan(plain);
+  });
+  it("on mud, locked wheels can stop shorter than ABS", () => {
+    const m = { ...c, surface: "muddy" as const };
+    const locked = stoppingDistances(brakeInputFor({ ...m, abs: false }));
+    const abs = stoppingDistances(brakeInputFor(m));
+    expect(locked.brakingM).toBeLessThan(abs.brakingM);
   });
 });
