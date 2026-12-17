@@ -53,8 +53,7 @@ export type SceneProps = {
 const UP_NORMAL = new THREE.Vector3(0, 1, 0);
 const UP_TOP = new THREE.Vector3(0, 0, -1);
 const ROAD_W = 8;
-const MAIN_Z = -1.9;
-const GHOST_Z = 1.9;
+const LANE_Z = 1.9;
 
 // Photographed asphalt, tiled along the lane. The photo is grey, so each surface tints it
 // (the values are multipliers: above 1 brightens).
@@ -74,8 +73,28 @@ function useAsphalt() {
   }, []);
 }
 
-function Road({ surface }: { surface: SurfaceId }) {
+// One half (or all) of the road surface. Halves are clipped at the centre line, so the left half
+// can be dry while the right half is wet.
+function RoadHalf({ surface, side }: { surface: SurfaceId; side: -1 | 0 | 1 }) {
   const asphalt = useAsphalt();
+  const planes = useMemo(
+    () => (side === 0 ? [] : [new THREE.Plane(new THREE.Vector3(0, 0, side), 0)]),
+    [side],
+  );
+  return (
+    <mesh position={[100, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[340, ROAD_W]} />
+      <meshStandardMaterial
+        map={asphalt}
+        color={ROAD_TINT[surface]}
+        roughness={surface === "wet" ? 0.35 : 0.95}
+        clippingPlanes={planes}
+      />
+    </mesh>
+  );
+}
+
+function Road({ surface, split }: { surface: SurfaceId; split: boolean }) {
   const dashes = Array.from({ length: 50 }, (_, i) => -50 + i * 6);
   const ticks = Array.from({ length: 22 }, (_, i) => i * 10);
   // Roadside reflector posts every 5 m: they streak past and make speed readable.
@@ -84,14 +103,14 @@ function Road({ surface }: { surface: SurfaceId }) {
   );
   return (
     <group>
-      <mesh position={[100, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[340, ROAD_W]} />
-        <meshStandardMaterial
-          map={asphalt}
-          color={ROAD_TINT[surface]}
-          roughness={surface === "wet" ? 0.35 : 0.95}
-        />
-      </mesh>
+      {split ? (
+        <>
+          <RoadHalf surface="dry" side={-1} />
+          <RoadHalf surface={surface} side={1} />
+        </>
+      ) : (
+        <RoadHalf surface={surface} side={0} />
+      )}
       {[-1, 1].map((side) => (
         <mesh
           key={side}
@@ -141,7 +160,7 @@ function Road({ surface }: { surface: SurfaceId }) {
 
 // Falling rain: streaks live in world space and wrap around the camera, so they slip past
 // as the camera moves (which is what makes speed read in the driver view).
-function Rain() {
+function Rain({ rightOnly }: { rightOnly: boolean }) {
   const COUNT = 2600;
   const BOX = 70; // wrap width around the camera (m)
   const HEIGHT = 26;
@@ -176,6 +195,11 @@ function Rain() {
       if (d.y < 0) d.y += HEIGHT;
       const x = cx + wrap(d.x - cx);
       const z = cz + wrap(d.z - cz);
+      if (rightOnly && z < 0) {
+        pos.setXYZ(i * 2, x, d.y, z); // left (sunny) half: no rain, collapse the streak
+        pos.setXYZ(i * 2 + 1, x, d.y, z);
+        continue;
+      }
       pos.setXYZ(i * 2, x, d.y, z);
       pos.setXYZ(i * 2 + 1, x + 0.18, d.y + 0.85, z);
     }
@@ -277,6 +301,11 @@ function agedPaint(hex: string, condition: ConditionId): string {
 function World(props: SceneProps) {
   const { vehicle, condition, surface, speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
+  // Compare mode splits the scene down the centre line: dry and sunny on the left, your weather on the right.
+  const split = showGhost && surface !== "dry";
+  const mainZ = split ? LANE_Z : -LANE_Z;
+  const ghostZ = -mainZ;
+  const lookWet = surface === "wet" && !split; // overall lighting; in compare mode it stays sunny
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
   const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct };
@@ -346,8 +375,8 @@ function World(props: SceneProps) {
 
     const skidLen = Math.max(0, pm - startM - mainStop.reactionM);
     for (const [ref, z] of [
-      [skidL, MAIN_Z - 0.7],
-      [skidR, MAIN_Z + 0.7],
+      [skidL, mainZ - 0.7],
+      [skidR, mainZ + 0.7],
     ] as const) {
       if (ref.current) {
         ref.current.visible = skidLen > 0.05 && mainStop.limit === "locked";
@@ -360,7 +389,7 @@ function World(props: SceneProps) {
     const gap = Math.max(obstacle - pm, 0);
     if (gapGroup.current) {
       gapGroup.current.visible = gap > 0.05;
-      gapGroup.current.position.set(pm + gap / 2, 0, MAIN_Z);
+      gapGroup.current.position.set(pm + gap / 2, 0, mainZ);
     }
     if (gapBar.current) gapBar.current.scale.x = Math.max(gap, 0.001);
     if (poleA.current) poleA.current.position.x = -gap / 2;
@@ -412,8 +441,8 @@ function World(props: SceneProps) {
       const eyeX = pm - (shape === "motorcycle" ? 0.9 : 1.4);
       // Braking pitches the nose down (harder on grippy roads); an impact jolts the cabin.
       const pitch = dive.current * 2.2 * (SURFACES[surface].mu / 0.7);
-      want = new THREE.Vector3(eyeX, eyeY - 0.12 * dive.current, MAIN_Z);
-      target = new THREE.Vector3(pm + 40, eyeY - 0.9 - pitch, MAIN_Z);
+      want = new THREE.Vector3(eyeX, eyeY - 0.12 * dive.current, mainZ);
+      target = new THREE.Vector3(pm + 40, eyeY - 0.9 - pitch, mainZ);
       if (crashAt.current !== null) {
         const shake = Math.max(0, 1 - (time - crashAt.current) * 2.5);
         want.x -= shake * 0.5;
@@ -435,7 +464,7 @@ function World(props: SceneProps) {
       const cx = obstacle - g / 2;
       const dist = Math.min(g * 0.8 + 5, 45) * back;
       want = new THREE.Vector3(cx, 2.2 + g * 0.08, dist);
-      target = new THREE.Vector3(cx, 0.5, MAIN_Z);
+      target = new THREE.Vector3(cx, 0.5, mainZ);
     }
     // Driver view is locked to the seat; the other views ease into place.
     const k = driving ? 1 : 1 - Math.exp(-3 * delta);
@@ -460,18 +489,18 @@ function World(props: SceneProps) {
     <>
       <color attach="background" args={["#bcd9ee"]} />
       <fog attach="fog" args={["#aecbe0", 80, 300]} />
-      <Sky wet={surface === "wet"} />
-      <hemisphereLight args={["#cfe4ff", "#2a3a2a", surface === "wet" ? 1.0 : 1.2]} />
+      <Sky wet={surface === "wet" && !split} split={split && surface === "wet"} />
+      <hemisphereLight args={["#cfe4ff", "#2a3a2a", lookWet ? 1.0 : 1.2]} />
       <directionalLight
         position={[SUN_DIR.x * 60, SUN_DIR.y * 60, SUN_DIR.z * 60]}
-        color={surface === "wet" ? "#cfd6dc" : "#fff1d6"}
-        intensity={surface === "wet" ? 0.9 : 2.2}
+        color={lookWet ? "#cfd6dc" : "#fff1d6"}
+        intensity={lookWet ? 0.9 : 2.2}
       />
       <directionalLight position={[-12, 10, 22]} intensity={0.9} />
 
-      <Road surface={surface} />
-      <Scenery hideNearRight={pov === "side"} wet={surface === "wet"} />
-      {surface === "wet" && <Rain />}
+      <Road surface={surface} split={split} />
+      <Scenery hideNearRight={pov === "side"} wet={lookWet} />
+      {surface === "wet" && <Rain rightOnly={split} />}
       <Barrier x={obstacle} />
       <StartMarker startM={startM} maxM={Math.min(MAX_START, obstacle - 5)} runId={runId} onPick={onPickStart} />
 
@@ -505,13 +534,13 @@ function World(props: SceneProps) {
         </Html>
       </group>
 
-      <group ref={mainRef} position={[0, 0, MAIN_Z]}>
+      <group ref={mainRef} position={[0, 0, mainZ]}>
         <Vehicle type={vehicle} color={paint} rig={mainRig} passengers={passengers} />
       </group>
 
       {showGhost && surface !== "dry" && (
-        <group ref={ghostRef} position={[0, 0, GHOST_Z]}>
-          <Vehicle type={vehicle} color="#9aa4ad" opacity={0.4} rig={ghostRig} passengers={passengers} />
+        <group ref={ghostRef} position={[0, 0, ghostZ]}>
+          <Vehicle type={vehicle} color={paint} rig={ghostRig} passengers={passengers} />
         </group>
       )}
     </>
@@ -526,6 +555,9 @@ export default function Scene(props: SceneProps) {
       camera={{ position: [-18, 6, 0], fov: 55 }}
       dpr={[1, maxDpr]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
+      onCreated={({ gl }) => {
+        gl.localClippingEnabled = true; // lets the road be split into dry and wet halves
+      }}
     >
       <PerformanceMonitor onDecline={() => setMaxDpr(1)} onIncline={() => setMaxDpr(1.5)} flipflops={3} onFallback={() => setMaxDpr(1)} />
       <World {...props} />

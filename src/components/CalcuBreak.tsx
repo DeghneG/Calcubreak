@@ -954,7 +954,7 @@ export default function CalcuBreak() {
           <p className="text-xs text-white/60">See how far you really need to stop.</p>
           {showGhost && surface !== "dry" && (
             <p className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
-              Faded vehicle = same speed on a dry road
+              Left lane: dry and sunny · Right lane: {SURFACES[surface].label.toLowerCase()}
             </p>
           )}
         </div>
@@ -986,7 +986,7 @@ export default function CalcuBreak() {
       </section>
 
       {tour !== null && <Tour step={tour} setStep={setTour} onClose={closeTour} />}
-      <aside className="console min-h-0 space-y-4 overflow-y-auto border-l border-black p-4">
+      <aside className="console min-h-0 space-y-4 overflow-y-auto overflow-x-hidden border-l border-black p-4">
         {/* Annunciator strip */}
         <div className="grid grid-cols-4 gap-2" data-tour="status" role="status" aria-label={STATUS[phase]}>
           <div className="annun" data-on={phase === "idle" || phase === "approach"} data-tone="green">READY</div>
@@ -1127,7 +1127,7 @@ export default function CalcuBreak() {
           </label>
           <div className="mt-3">
             <span className="engrave">Condition</span>
-            <div className="mt-1 grid grid-cols-5 gap-1.5">
+            <div className="mt-1 grid grid-cols-5 gap-1.5 [&>*]:min-w-0 [&>*]:px-0">
               {CONDITION_IDS.map((id) => (
                 <PushButton key={id} active={condition === id} onClick={() => edit(setCondition)(id)}>
                   <span className="text-[10px] leading-tight">{CONDITIONS[id].label}</span>
@@ -1242,7 +1242,7 @@ export default function CalcuBreak() {
         {/* Options */}
         <Module title="Options" tour="view">
           <div className="grid grid-cols-4 gap-2">
-            <Toggle hint="Shows a faded copy of your vehicle braking on dry asphalt at the same speed, so you can see how much farther the wet or muddy road costs you." label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
+            <Toggle hint="Splits the road down the middle: the left lane is dry and sunny, the right lane has your chosen weather and surface. Both vehicles brake at the same moment so you can see how much farther the wet or muddy road costs you." label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle hint="Plays the run at about a third of real speed so you can watch the reaction and braking phases." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
             <Toggle hint="After the run, the chase camera moves in on the space left between the vehicle and the obstacle. Only affects the chase view." label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
             <Toggle hint="Anti-lock brakes pulse the brakes so the wheels keep rolling and gripping. Switch off to see what happens when a hard stab on the pedal locks the wheels and they slide, which gives a longer stop." label="ABS" checked={abs} onChange={edit(setAbs)} />
