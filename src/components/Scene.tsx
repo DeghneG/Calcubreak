@@ -49,8 +49,26 @@ const ROAD_W = 8;
 const MAIN_Z = -1.9;
 const GHOST_Z = 1.9;
 
+// Photographed asphalt, tiled along the lane. The photo is grey, so each surface tints it
+// (the values are multipliers: above 1 brightens).
+const ROAD_TINT: Record<SurfaceId, [number, number, number]> = {
+  dry: [1.9, 1.9, 1.95],
+  wet: [1.0, 1.1, 1.3],
+  muddy: [2.3, 1.7, 1.1],
+};
+function useAsphalt() {
+  return useMemo(() => {
+    const t = new THREE.TextureLoader().load("/asphalt.jpg");
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+    t.repeat.set(340 / 3.2, ROAD_W / 3.2);
+    t.anisotropy = 8;
+    return t;
+  }, []);
+}
+
 function Road({ surface }: { surface: SurfaceId }) {
-  const s = SURFACES[surface];
+  const asphalt = useAsphalt();
   const dashes = Array.from({ length: 50 }, (_, i) => -50 + i * 6);
   const ticks = Array.from({ length: 22 }, (_, i) => i * 10);
   // Roadside reflector posts every 5 m: they streak past and make speed readable.
@@ -62,7 +80,8 @@ function Road({ surface }: { surface: SurfaceId }) {
       <mesh position={[100, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[340, ROAD_W]} />
         <meshStandardMaterial
-          color={s.color}
+          map={asphalt}
+          color={ROAD_TINT[surface]}
           roughness={surface === "wet" ? 0.35 : 0.95}
         />
       </mesh>

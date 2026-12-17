@@ -146,84 +146,69 @@ function species(t: number) {
 
 const foliage = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} />;
 
-// Leaf texture drawn in code: pale oval leaves with a pointed tip, midrib and veins, scattered on a
-// darker backdrop (after the reference). It is kept neutral so the per-instance colour sets the hue.
+// A sprig of real leaves on a transparent card: a fan of pointed leaves with midribs and a light/dark
+// gradient. Cards are scattered over each canopy clump so the silhouette is leafy, not a smooth blob.
 const leafCache: { map?: THREE.CanvasTexture } = {};
 function getLeafMap() {
   if (leafCache.map) return leafCache.map;
-  const S = 512;
+  const S = 256;
   const c = document.createElement("canvas");
   c.width = c.height = S;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#8a9680";
-  g.fillRect(0, 0, S, S);
-  const leaf = (x: number, y: number, len: number, ang: number, shade: number) => {
-    const w = len * 0.36;
+  const leaf = (len: number, ang: number, shade: number) => {
+    const w = len * 0.3;
     g.save();
-    g.translate(x, y);
+    g.translate(S / 2, S * 0.93);
     g.rotate(ang);
-    const path = () => {
-      g.beginPath();
-      g.moveTo(0, len / 2); // tip
-      g.bezierCurveTo(w * 1.1, len * 0.18, w * 1.05, -len * 0.28, 0, -len / 2);
-      g.bezierCurveTo(-w * 1.05, -len * 0.28, -w * 1.1, len * 0.18, 0, len / 2);
-      g.closePath();
-    };
-    g.fillStyle = "rgba(0,0,0,0.16)"; // soft shadow on the backdrop
-    g.save();
-    g.translate(1.5, 2);
-    path();
-    g.fill();
-    g.restore();
-    path();
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.bezierCurveTo(w * 1.3, -len * 0.25, w * 1.1, -len * 0.75, 0, -len);
+    g.bezierCurveTo(-w * 1.1, -len * 0.75, -w * 1.3, -len * 0.25, 0, 0);
+    g.closePath();
     const grad = g.createLinearGradient(-w, 0, w, 0);
-    grad.addColorStop(0, `hsl(95 22% ${58 * shade}%)`);
-    grad.addColorStop(0.5, `hsl(100 26% ${76 * shade}%)`);
-    grad.addColorStop(1, `hsl(95 22% ${62 * shade}%)`);
+    grad.addColorStop(0, `hsl(110 30% ${52 * shade}%)`);
+    grad.addColorStop(0.5, `hsl(105 34% ${84 * shade}%)`);
+    grad.addColorStop(1, `hsl(110 30% ${60 * shade}%)`);
     g.fillStyle = grad;
     g.fill();
-    g.strokeStyle = `hsl(100 20% ${38 * shade}%)`;
-    g.lineWidth = 1;
+    g.strokeStyle = `hsl(110 30% ${34 * shade}%)`;
+    g.lineWidth = 2.5;
     g.stroke();
-    g.strokeStyle = `hsl(95 30% ${90 * shade}%)`; // midrib
-    g.lineWidth = 2;
+    g.strokeStyle = `hsl(100 40% ${96 * shade}%)`;
+    g.lineWidth = 3;
     g.beginPath();
-    g.moveTo(0, len / 2 - 3);
-    g.lineTo(0, -len / 2 + 3);
+    g.moveTo(0, -6);
+    g.lineTo(0, -len * 0.92);
     g.stroke();
-    g.lineWidth = 1;
-    g.strokeStyle = `hsl(100 22% ${50 * shade}%)`; // veins
-    for (let i = -4; i <= 4; i++) {
-      const yy = i * len * 0.09;
-      const reach = w * (0.95 - Math.abs(i) * 0.1);
+    g.strokeStyle = `hsl(110 30% ${44 * shade}%)`;
+    g.lineWidth = 1.5;
+    for (let i = 1; i <= 4; i++) {
       for (const sd of [-1, 1]) {
         g.beginPath();
-        g.moveTo(0, yy);
-        g.quadraticCurveTo(sd * reach * 0.5, yy + len * 0.03, sd * reach, yy + len * 0.1);
+        g.moveTo(0, -len * 0.18 * i);
+        g.lineTo(sd * w * (1 - i * 0.14), -len * 0.18 * i - len * 0.14);
         g.stroke();
       }
     }
     g.restore();
   };
-  const N = 190;
-  for (let i = 0; i < N; i++) {
-    const x = rnd(i, 61) * S;
-    const y = rnd(i, 62) * S;
-    const len = 30 + rnd(i, 63) * 26;
-    const ang = rnd(i, 64) * Math.PI * 2;
-    const shade = 0.88 + rnd(i, 65) * 0.22;
-    // draw wrapped copies so the texture tiles without seams
-    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) leaf(x + dx, y + dy, len, ang, shade);
-  }
+  // back row dark, front row light, so each sprig has depth
+  const fan = [
+    [150, -1.05, 0.72],
+    [150, 1.05, 0.72],
+    [170, -0.6, 0.85],
+    [170, 0.6, 0.85],
+    [185, -0.25, 1],
+    [185, 0.25, 1],
+    [195, 0, 1.08],
+  ];
+  for (const [len, ang, shade] of fan) leaf(len, ang, shade);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(3, 2.2);
   t.anisotropy = 4;
   leafCache.map = t;
   return t;
 }
-const leafy = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} map={getLeafMap()} color={[1.9, 1.9, 1.9]} />;
 
 // Bushes use a photographed clipped-shrub texture (public/bush.jpg), mirrored so tiles do not show seams.
 const bushCache: { map?: THREE.Texture } = {};
@@ -287,6 +272,119 @@ function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number;
       c.setHSL(0.31 + t.t * 0.06, 0.55, 0.1 + j * 0.014 + (j % 2) * 0.018 + rnd(i, 54) * 0.02);
     },
     [seed, sign, zMin, zMax],
+  );
+  return (
+    <>
+      <Instances count={count} place={trunk}>
+        <cylinderGeometry args={[0.12, 0.22, 2.4, 6]} />
+        {flat("#ffffff")}
+      </Instances>
+      <Instances count={count * TIERS} place={tier}>
+        <primitive object={tierGeo} attach="geometry" />
+        {flat("#ffffff")}
+      </Instances>
+    </>
+  );
+}
+
+// Broad-leaf shade trees: a thick flared trunk that forks into three limbs, carrying a layered
+// canopy of eleven foliage clumps (lighter on top, darker underneath), in four leaf colours.
+const CLUMPS = 16;
+const CARDS = 12;
+const LIMB_DIRS = [0, 2.1, 4.2];
+
+function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
+  const trunk = useMemo<Place>(
+    () => (i, o, c) => {
+      const t = treeSpot(i, seed, sign, zMin, zMax);
+      const k = 0.85 + t.s * 0.45;
+      o.position.set(t.x, 1.7 * k, t.z);
+      o.scale.set(k, k, k);
+      c.set("#5a4130");
+    },
+    [seed, sign, zMin, zMax],
+  );
+  const limb = useMemo<Place>(
+    () => (i, o, c) => {
+      const tree = Math.floor(i / 3);
+      const j = i % 3;
+      const t = treeSpot(tree, seed, sign, zMin, zMax);
+      const k = 0.85 + t.s * 0.45;
+      const a = t.rot + LIMB_DIRS[j];
+      const tilt = 0.5 + rnd(tree * 3 + j, 21) * 0.25;
+      const d = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      const len = 2.6 * k;
+      o.position.set(t.x + d.x * len * 0.5, 3.0 * k + d.y * len * 0.5, t.z + d.z * len * 0.5);
+      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      o.scale.set(k, len, k);
+      c.set("#5f4632");
+    },
+    [seed, sign, zMin, zMax],
+  );
+  const info = useMemo(
+    () => (i: number) => {
+      const tree = Math.floor(i / CLUMPS);
+      const n = i % CLUMPS;
+      const t = treeSpot(tree, seed, sign, zMin, zMax);
+      const k = 0.85 + t.s * 0.45;
+      const j = (q: number) => (rnd(tree * CLUMPS + n, 30 + q) - 0.5) * 0.7;
+      let r: number, h: number, sc: number, ang: number, shade: number;
+      if (n < 7) {
+        // wide shaded skirt
+        ang = (n / 7) * Math.PI * 2 + t.rot;
+        r = 2.2 + j(1);
+        h = 4.4 + j(2) * 0.8;
+        sc = 1.5 + j(3) * 0.4;
+        shade = 0.7;
+      } else if (n < 12) {
+        ang = ((n - 7) / 5) * Math.PI * 2 + t.rot + 0.7;
+        r = 1.2 + j(1) * 0.6;
+        h = 5.5 + j(2) * 0.5;
+        sc = 1.45 + j(3) * 0.3;
+        shade = 0.95;
+      } else {
+        // small bright highlight puffs on top
+        ang = ((n - 12) / 4) * Math.PI * 2 + t.rot * 2;
+        r = 0.55 + j(1) * 0.5;
+        h = 6.6 + j(2) * 0.4;
+        sc = 0.95 + j(3) * 0.25;
+        shade = 1.25;
+      }
+      const sp = species(t.t);
+      const hue = sp[0] + (rnd(i, 44) - 0.5) * 0.03 - (shade > 1 ? 0.025 : 0);
+      const light = Math.min(0.62, sp[2] * shade * (0.92 + rnd(i, 43) * 0.2));
+      return { x: t.x + Math.cos(ang) * r * k, y: h * k, z: t.z + Math.sin(ang) * r * k, sc: sc * k, hue, sat: sp[1], light };
+    },
+    [seed, sign, zMin, zMax],
+  );
+  const clump = useMemo<Place>(
+    () => (i, o, c) => {
+      const d = info(i);
+      o.position.set(d.x, d.y, d.z);
+      o.rotation.set(rnd(i, 40) * 0.4, rnd(i, 41) * 6.28, rnd(i, 42) * 0.4);
+      o.scale.set(d.sc, d.sc * 0.8, d.sc);
+      c.setHSL(d.hue, d.sat, d.light * 0.8);
+    },
+    [info],
+  );
+  const card = useMemo<Place>(
+    () => (i, o, c) => {
+      const d = info(Math.floor(i / CARDS));
+      // random direction over the clump, favouring the top and sides
+      const u = rnd(i, 50) * Math.PI * 2;
+      const y = -0.15 + rnd(i, 51) * 1.15;
+      const rr = Math.sqrt(Math.max(0, 1 - y * y));
+      const dir = new THREE.Vector3(Math.cos(u) * rr, y, Math.sin(u) * rr);
+      o.position.set(d.x + dir.x * d.sc * 1.0, d.y + dir.y * d.sc * 0.85, d.z + dir.z * d.sc * 1.0);
+      // card faces outward; its "up" leans away from the canopy centre, then spins about its normal
+      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      o.rotateZ(rnd(i, 52) * Math.PI * 2);
+      const w = d.sc * (0.95 + rnd(i, 53) * 0.45);
+      o.scale.set(w, w, w);
+      const lift = 0.9 + rnd(i, 54) * 0.35 + (y > 0.4 ? 0.12 : 0);
+      c.setHSL(d.hue + (rnd(i, 55) - 0.5) * 0.04, d.sat, Math.min(0.62, d.light * lift));
+    },
+    [info],
   );
   return (
     <>
@@ -385,7 +483,17 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       </Instances>
       <Instances count={count * CLUMPS} place={clump}>
         <primitive object={BLOB} attach="geometry" />
-        {leafy()}
+        {foliage()}
+      </Instances>
+      <Instances count={count * CLUMPS * CARDS} place={card}>
+        <planeGeometry args={[1, 1]} />
+        <meshStandardMaterial
+          map={getLeafMap()}
+          color={[1.7, 1.7, 1.7]}
+          alphaTest={0.5}
+          side={THREE.DoubleSide}
+          roughness={0.85}
+        />
       </Instances>
     </>
   );
