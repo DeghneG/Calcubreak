@@ -226,6 +226,16 @@ describe("ABS, slope and tyres", () => {
     expect(d.canStop).toBe(false);
   });
 
+  it("deeper mud means a longer stop, and depth only matters on a muddy road", () => {
+    const mk = (surface: "dry" | "muddy", mudDepth: "thin" | "medium" | "deep") =>
+      stoppingDistances(
+        brakeInputFor({ vehicle: "vios", surface, speedKmh: 60, reactionS: 0, pedal: 1, massKg: 1200, condition: "new", abs: true, gradePct: 0, mudDepth }),
+      ).brakingM;
+    expect(mk("muddy", "thin")).toBeLessThan(mk("muddy", "medium"));
+    expect(mk("muddy", "deep")).toBeGreaterThan(mk("muddy", "medium") * 1.4);
+    expect(mk("dry", "deep")).toBeCloseTo(mk("dry", "thin"), 6);
+  });
+
   it("an old vehicle needs clearly more road than a new one on a wet road", () => {
     const mk = (condition: "new" | "old") =>
       stoppingDistances(

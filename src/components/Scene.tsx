@@ -20,6 +20,7 @@ import {
   stoppingDistances,
   type BrakeInput,
   type ConditionId,
+  type MudDepth,
   type SurfaceId,
   type VehicleId,
 } from "@/lib/physics";
@@ -31,6 +32,7 @@ export type Phase = "idle" | "approach" | "reacting" | "braking" | "done";
 export type MapId = "road" | "studio";
 
 export type SceneProps = {
+  mudDepth?: MudDepth; // how deep the mud is on a muddy road
   map?: MapId; // Map 1 is the country road, Map 2 is a photo studio
   vehicle: VehicleId;
   condition: ConditionId; // age and wear: tyres, brakes and paint
@@ -70,6 +72,12 @@ const ROAD_TINT: Record<SurfaceId, [number, number, number]> = {
   wet: [1.0, 1.1, 1.3],
   muddy: [1.5, 1.35, 1.2], // the mud photo is already brown, so this only lifts it a little
 };
+// Mud looks lighter and drier when thin, and darker, wetter and glossier when deep.
+const MUD_LOOK: Record<MudDepth, { tint: [number, number, number]; roughness: number }> = {
+  thin: { tint: [1.8, 1.6, 1.45], roughness: 0.9 },
+  medium: { tint: [1.5, 1.35, 1.2], roughness: 0.8 },
+  deep: { tint: [1.0, 0.85, 0.7], roughness: 0.4 },
+};
 function useRoadTexture(src: string, tileM: number) {
   return useMemo(() => {
     const t = new THREE.TextureLoader().load(src);
@@ -83,7 +91,7 @@ function useRoadTexture(src: string, tileM: number) {
 
 // One half (or all) of the road surface. Halves are clipped at the centre line, so the left half
 // can be dry while the right half is wet.
-function RoadHalf({ surface, side }: { surface: SurfaceId; side: -1 | 0 | 1 }) {
+function RoadHalf({ surface, side, mudDepth = "medium" }: { surface: SurfaceId; side: -1 | 0 | 1; mudDepth?: MudDepth }) {
   const asphalt = useRoadTexture("/asphalt.jpg", 3.2);
   const mud = useRoadTexture("/mud.jpg", 1.8);
   const planes = useMemo(
@@ -95,15 +103,15 @@ function RoadHalf({ surface, side }: { surface: SurfaceId; side: -1 | 0 | 1 }) {
       <planeGeometry args={[340, ROAD_W]} />
       <meshStandardMaterial
         map={surface === "muddy" ? mud : asphalt}
-        color={ROAD_TINT[surface]}
-        roughness={surface === "wet" ? 0.35 : surface === "muddy" ? 0.8 : 0.95}
+        color={surface === "muddy" ? MUD_LOOK[mudDepth].tint : ROAD_TINT[surface]}
+        roughness={surface === "wet" ? 0.35 : surface === "muddy" ? MUD_LOOK[mudDepth].roughness : 0.95}
         clippingPlanes={planes}
       />
     </mesh>
   );
 }
 
-function Road({ surface, leftSurface, split }: { surface: SurfaceId; leftSurface: SurfaceId; split: boolean }) {
+function Road({ surface, leftSurface, split, mudDepth }: { surface: SurfaceId; leftSurface: SurfaceId; split: boolean; mudDepth?: MudDepth }) {
   const dashes = Array.from({ length: 50 }, (_, i) => -50 + i * 6);
   const ticks = Array.from({ length: 22 }, (_, i) => i * 10);
   // Roadside reflector posts every 5 m: they streak past and make speed readable.
@@ -114,11 +122,11 @@ function Road({ surface, leftSurface, split }: { surface: SurfaceId; leftSurface
     <group>
       {split ? (
         <>
-          <RoadHalf surface={leftSurface} side={-1} />
-          <RoadHalf surface={surface} side={1} />
+          <RoadHalf surface={leftSurface} side={-1} mudDepth={mudDepth} />
+          <RoadHalf surface={surface} side={1} mudDepth={mudDepth} />
         </>
       ) : (
-        <RoadHalf surface={surface} side={0} />
+        <RoadHalf surface={surface} side={0} mudDepth={mudDepth} />
       )}
       {[-1, 1].map((side) => (
         <mesh
@@ -324,7 +332,7 @@ function World(props: SceneProps) {
   const lookWet = rightRain && !split; // overall lighting; in compare mode it stays sunny
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
-  const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct };
+  const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct, mudDepth: props.mudDepth };
   const main: BrakeInput = brakeInputFor(cond);
   const ghost: BrakeInput = brakeInputFor({ ...cond, condition: compareCondition }, compareSurface);
   const paint = useMemo(() => agedPaint(VEHICLES[vehicle].color, condition), [vehicle, condition]);
@@ -365,8 +373,10 @@ function World(props: SceneProps) {
   const ghostDist = useRef(0);
   const mainBrake = useRef(false);
   const ghostBrake = useRef(false);
-  const mainRig = useMemo(() => ({ distRef: mainDist, brakeRef: mainBrake }), []);
-  const ghostRig = useMemo(() => ({ distRef: ghostDist, brakeRef: ghostBrake }), []);
+  const mainWheels = useRef<{ x: number; z: number; r: number }[]>([]);
+  const ghostWheels = useRef<{ x: number; z: number; r: number }[]>([]);
+  const mainRig = useMemo(() => ({ distRef: mainDist, brakeRef: mainBrake, wheels: mainWheels }), []);
+  const ghostRig = useMemo(() => ({ distRef: ghostDist, brakeRef: ghostBrake, wheels: ghostWheels }), []);
   const gapGroup = useRef<THREE.Group>(null);
   const gapBar = useRef<THREE.Mesh>(null);
   const poleA = useRef<THREE.Mesh>(null);
@@ -563,7 +573,7 @@ function World(props: SceneProps) {
       {(rightRain || leftRain) && <Rain side={!split ? "both" : leftRain && rightRain ? "both" : leftRain ? "left" : "right"} />}
       <group ref={tilt} rotation={[0, 0, slope]}>
       {studio && <StudioFloor />}
-      <Road surface={surface} leftSurface={compareSurface} split={split} />
+      <Road surface={surface} leftSurface={compareSurface} split={split} mudDepth={props.mudDepth} />
       {!studio && <Scenery hideNearRight={pov === "side"} wet={lookWet} />}
       <Barrier x={obstacle} />
       <StartMarker startM={startM} maxM={Math.min(MAX_START, obstacle - 5)} runId={runId} onPick={onPickStart} />
@@ -601,7 +611,7 @@ function World(props: SceneProps) {
       <group ref={mainRef} position={[0, 0, mainZ]}>
         <Vehicle type={vehicle} color={paint} rig={mainRig} passengers={passengers} />
       </group>
-      <MudSplash type={vehicle} distRef={mainDist} z={mainZ} active={surface === "muddy"} />
+      <MudSplash wheelsRef={mainWheels} distRef={mainDist} z={mainZ} active={surface === "muddy"} />
 
       {twoLanes && (
         <group ref={ghostRef} position={[0, 0, ghostZ]}>
@@ -609,7 +619,7 @@ function World(props: SceneProps) {
         </group>
       )}
       {twoLanes && (
-        <MudSplash type={vehicle} distRef={ghostDist} z={ghostZ} active={compareSurface === "muddy"} />
+        <MudSplash wheelsRef={ghostWheels} distRef={ghostDist} z={ghostZ} active={compareSurface === "muddy"} />
       )}
       </group>
     </>

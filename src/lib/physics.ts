@@ -4,6 +4,7 @@
 export const G = 9.81; // m/s^2
 
 export type SurfaceId = "dry" | "wet" | "muddy";
+export type MudDepth = "thin" | "medium" | "deep";
 
 export type VehicleId =
   | "jeepney"
@@ -34,6 +35,15 @@ export const SURFACES: Record<
   wet: { label: "Wet road", mu: 0.84, color: "#38424f" },
   muddy: { label: "Muddy road", mu: 0.4, color: "#5a4631" },
 };
+
+// How deep the mud is (muddy road only). It scales the muddy road's grip: a thin film over a
+// packed road keeps decent grip, while deep churned clay is far slicker. Illustrative figures.
+export const MUD_DEPTHS: Record<MudDepth, { label: string; grip: number; note: string }> = {
+  thin: { label: "Thin", grip: 1.25, note: "a wet film over packed dirt" },
+  medium: { label: "Medium", grip: 1, note: "a few centimetres of soft mud" },
+  deep: { label: "Deep", grip: 0.6, note: "churned clay, the tyres sink and slide" },
+};
+export const MUD_DEPTH_IDS: MudDepth[] = ["thin", "medium", "deep"];
 
 // Approximate lengths (m) and kerb masses (kg, with driver). Rounded typical figures,
 // not exact specs for any model year. maxPayloadKg is roughly what the vehicle can carry.
@@ -190,6 +200,7 @@ export type Conditions = {
   condition: ConditionId; // age and wear: tyre grip, brake force, brake build-up
   abs: boolean;
   gradePct: number;
+  mudDepth?: MudDepth; // only used on a muddy road; defaults to medium
 };
 
 // Everything the braking model needs, from the user's settings. Pass `surface` to override it
@@ -199,6 +210,7 @@ export function brakeInputFor(c: Conditions, surface: SurfaceId = c.surface): Br
     speedKmh: c.speedKmh,
     mu:
       SURFACES[surface].mu *
+      (surface === "muddy" ? MUD_DEPTHS[c.mudDepth ?? "medium"].grip : 1) *
       gripFactor(c.condition, surface) *
       speedGripFactor(surface, c.speedKmh) *
       AXLE_EFFICIENCY[VEHICLES[c.vehicle].shape],

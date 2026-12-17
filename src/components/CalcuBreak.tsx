@@ -13,6 +13,9 @@ import {
   brakeInputFor,
   CONDITIONS,
   CONDITION_IDS,
+  MUD_DEPTHS,
+  MUD_DEPTH_IDS,
+  type MudDepth,
   maxSafeSpeedKmh,
   passengersFor,
   stoppingDistances,
@@ -866,6 +869,7 @@ export default function CalcuBreak() {
   const [startM, setStartM] = useState(20);
   const [showGhost, setShowGhost] = useState(false);
   const [map, setMap] = useState<MapId>("road");
+  const [mudDepth, setMudDepth] = useState<MudDepth>("medium");
   const [zoomPct, setZoomPct] = useState(100);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
@@ -924,7 +928,7 @@ export default function CalcuBreak() {
   const cond = CONDITIONS[condition];
   // Deceleration is the weaker of tyre grip (mu*g) and the brakes (pedal * force / total mass),
   // adjusted for age and wear, slope and (without ABS) locked wheels.
-  const conditions = { vehicle, surface, speedKmh, reactionS, pedal: pedalPct / 100, massKg, condition, abs, gradePct };
+  const conditions = { vehicle, surface, speedKmh, reactionS, pedal: pedalPct / 100, massKg, condition, abs, gradePct, mudDepth };
   const input = brakeInputFor(conditions);
   const mu = input.mu;
   const d = stoppingDistances(input);
@@ -1072,12 +1076,25 @@ export default function CalcuBreak() {
               </select>
             </div>
           )}
+          {(surface === "muddy" || (showGhost && compareSurface === "muddy")) && (
+            <div className="road-row">
+              <span className="road-label">Mud depth</span>
+              <div className="flex gap-1">
+                {MUD_DEPTH_IDS.map((id) => (
+                  <button key={id} type="button" aria-pressed={mudDepth === id} onClick={() => edit(setMudDepth)(id)} className="camkey roadkey" title={MUD_DEPTHS[id].note}>
+                    {MUD_DEPTHS[id].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <button type="button" aria-pressed={showGhost} onClick={() => edit(setShowGhost)(!showGhost)} className="road-drop">
             {showGhost ? "Single lane" : "Compare lanes"}
           </button>
         </div>
         <Scene
           map={map}
+          mudDepth={mudDepth}
           zoom={zoomPct / 100}
           vehicle={vehicle}
           condition={condition}
