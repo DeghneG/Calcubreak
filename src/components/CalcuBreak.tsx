@@ -856,7 +856,7 @@ export default function CalcuBreak() {
   const [gradePct, setGradePct] = useState(0);
   const [surface, setSurface] = useState<SurfaceId>("wet");
   const [compareSurface, setCompareSurface] = useState<SurfaceId>("dry");
-  const [compareCondition, setCompareCondition] = useState<ConditionId>("old");
+  const [compareCondition, setCompareCondition] = useState<ConditionId>("new");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const reactionS = 0; // braking starts the moment the vehicle reaches the brake point
@@ -875,7 +875,7 @@ export default function CalcuBreak() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        if (false && !localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
       } catch {}
     }, 0);
     return () => clearTimeout(id);
