@@ -131,12 +131,22 @@ const TOUR: TourStep[] = [
     ),
   },
   {
-    title: "6 · Change the view",
+    title: "6 · Change the camera",
+    target: "camera",
+    body: (
+      <p>
+        The bar at the top of the 3D view switches the <b>camera</b>: chase, side, front, top, or the driver&rsquo;s
+        seat.
+      </p>
+    ),
+  },
+  {
+    title: "7 · Compare and tweak",
     target: "view",
     body: (
       <p>
-        Switch <b>camera views</b>, including the driver&rsquo;s seat. Turn on <b>Compare with dry road</b> to see a
-        faded copy braking on dry asphalt and how much extra distance the wet costs.
+        Turn on <b>Compare with dry road</b> to split the road: dry and sunny on the left, your weather on the right.
+        You can also slow the run down, or switch ABS off to see locked wheels.
       </p>
     ),
   },
@@ -916,6 +926,25 @@ export default function CalcuBreak() {
   return (
     <main className="grid h-dvh grid-rows-[48dvh_1fr] lg:grid-cols-[1fr_440px] lg:grid-rows-1">
       <section className="relative min-h-0" data-tour="scene">
+        <nav
+          aria-label="Camera view"
+          data-tour="camera"
+          className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/55 p-1 backdrop-blur max-sm:top-16"
+        >
+          {POVS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setPov(v.id)}
+              aria-pressed={pov === v.id}
+              className={`rounded-full px-3 py-1 text-xs font-semibold tracking-wide transition ${
+                pov === v.id ? "bg-[#ffc21a] text-black" : "text-white/75 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </nav>
         <Scene
           vehicle={vehicle}
           condition={condition}
@@ -1226,16 +1255,6 @@ export default function CalcuBreak() {
           <div className="grid grid-cols-2 gap-2">
             <Dial value={speedKmh} min={0} max={120} major={20} minor={10} label="SPEED" unit="KM/H" redFrom={100} />
             <Dial value={mu} min={0} max={1} major={0.2} minor={0.1} label="ROAD GRIP" unit="FRICTION μ" decimals={1} />
-          </div>
-        </Module>
-
-        <Module title="Camera view" tour="view">
-          <div className="grid grid-cols-5 gap-2">
-            {POVS.map((v) => (
-              <PushButton key={v.id} active={pov === v.id} onClick={() => setPov(v.id)}>
-                {v.label}
-              </PushButton>
-            ))}
           </div>
         </Module>
 

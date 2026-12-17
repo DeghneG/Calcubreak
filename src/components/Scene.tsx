@@ -298,6 +298,8 @@ function agedPaint(hex: string, condition: ConditionId): string {
   return "#" + dull.lerp(new THREE.Color("#7a5a3e"), 0.3 * w).getHexString();
 }
 
+const RESULT_DELAY_S = 1; // pause between the vehicle stopping or crashing and the result appearing
+
 function World(props: SceneProps) {
   const { vehicle, condition, surface, speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
@@ -314,7 +316,22 @@ function World(props: SceneProps) {
   const paint = useMemo(() => agedPaint(VEHICLES[vehicle].color, condition), [vehicle, condition]);
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
-  const tEnd = lead + reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8;
+  // The result is shown RESULT_DELAY_S after the vehicle itself stops or hits the obstacle. The scene
+  // keeps playing (the faded dry-road copy may still be braking) until tEnd.
+  const gapM = obstacle - startM;
+  let tVehicleEnd = lead + reactionS + mainStop.brakingS;
+  if (mainStop.totalM > gapM) {
+    let lo = 0;
+    let hi = reactionS + mainStop.brakingS;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (positionAt(main, mid) < gapM) lo = mid;
+      else hi = mid;
+    }
+    tVehicleEnd = lead + hi; // moment of impact
+  }
+  const tShow = tVehicleEnd + RESULT_DELAY_S;
+  const tEnd = Math.max(lead + reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8, tShow);
 
   const t = useRef(0);
   const done = useRef(false);
@@ -406,7 +423,7 @@ function World(props: SceneProps) {
     const cam = state.camera;
     const aspect = state.size.width / state.size.height;
     const back = aspect < 1 ? 1.5 : 1;
-    const focusGap = closeUp && pov === "chase" && runId > 0 && done.current;
+    const focusGap = closeUp && pov === "chase" && runId > 0 && time > tShow;
     const carLen = VEHICLES[vehicle].lengthM;
     const ahead = Math.min(gap, 24);
     let want = new THREE.Vector3(pm - 18 * back, 6 * back, 0);
@@ -474,7 +491,7 @@ function World(props: SceneProps) {
 
     let phase: Phase = "idle";
     if (runId > 0) {
-      if (done.current) phase = "done";
+      if (done.current || time > tShow) phase = "done";
       else if (time < lead) phase = "approach";
       else if (time < lead + reactionS) phase = "reacting";
       else phase = "braking";
