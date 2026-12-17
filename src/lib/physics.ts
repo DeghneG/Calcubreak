@@ -54,7 +54,7 @@ export const VEHICLES: Record<
   vios: { label: "Toyota Vios", category: "car", shape: "sedan", lengthM: 4.425, massKg: 1100, maxPayloadKg: 400, color: "#c8241f" },
   corolla: { label: "Toyota Corolla", category: "car", shape: "sedan", lengthM: 4.63, massKg: 1300, maxPayloadKg: 450, color: "#aeb7bf" },
   camry: { label: "Toyota Camry", category: "car", shape: "sedan", lengthM: 4.92, massKg: 1550, maxPayloadKg: 450, color: "#e6e9ec" },
-  crv: { label: "Honda CR-V", category: "car", shape: "suv", lengthM: 4.69, massKg: 1650, maxPayloadKg: 500, color: "#27384d" },
+  crv: { label: "Honda CR-V", category: "car", shape: "suv", lengthM: 4.69, massKg: 1650, maxPayloadKg: 500, color: "#b3202a" },
   modelY: { label: "Tesla Model Y", category: "car", shape: "suv", lengthM: 4.75, massKg: 1990, maxPayloadKg: 500, color: "#5d646b" },
   hilux: { label: "Toyota Hilux", category: "car", shape: "pickup", lengthM: 5.34, massKg: 2000, maxPayloadKg: 1000, color: "#e7eaec" },
   raptor: { label: "Ford F-150 Raptor", category: "car", shape: "pickup", lengthM: 5.87, massKg: 2750, maxPayloadKg: 700, color: "#d9461c" },

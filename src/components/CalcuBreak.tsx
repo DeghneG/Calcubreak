@@ -23,6 +23,7 @@ import {
 } from "@/lib/physics";
 import DriverInterior from "./DriverInterior";
 import type { MapId, Phase, Pov } from "./Scene";
+import { LogoMark } from "./Logo";
 
 const Scene = dynamic(() => import("./Scene"), {
   ssr: false,
@@ -1106,7 +1107,13 @@ export default function CalcuBreak() {
           onPhase={setPhase}
         />
         <div className="pointer-events-none absolute left-4 top-4 z-10 max-sm:left-3 max-sm:top-2.5">
-          <h1 className="text-xl font-semibold tracking-tight max-sm:text-base">CalcuBreak</h1>
+          <h1 className="flex items-center gap-2 text-xl tracking-tight text-[#f6efe2] max-sm:text-base">
+            <LogoMark className="h-8 w-auto max-sm:h-6" />
+            <span>
+              <span className="font-light">Calcu</span>
+              <b className="font-bold">Break</b>
+            </span>
+          </h1>
           <button
             type="button"
             onClick={() => setTour(0)}

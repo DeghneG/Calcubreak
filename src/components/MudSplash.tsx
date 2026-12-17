@@ -10,7 +10,7 @@ import { VEHICLES, type VehicleId } from "@/lib/physics";
 // push both scale with speed, so a fast vehicle throws a long rooster tail and a slow one only
 // flicks a few lumps. One instanced mesh, no per-frame allocation.
 
-const N = 480;
+const N = 720;
 const G = 9.8;
 const GROUND = 0.03;
 
@@ -86,7 +86,7 @@ export default function MudSplash({
     const frontX = bike ? -0.5 : -0.95;
     const hw = TRACK_HALF[spec.shape] ?? 0.8;
     if (v > 0.8) {
-      st.acc += Math.min(v * 14, 230) * dt;
+      st.acc += Math.min(v * 22, 340) * dt;
       while (st.acc >= 1) {
         st.acc -= 1;
         const i = st.cursor;
@@ -103,7 +103,7 @@ export default function MudSplash({
         st.vel[k + 2] = side * (0.5 + Math.random() * 2.2) * power + (Math.random() - 0.5) * 0.8;
         st.life[i] = 1.6;
         const r = Math.random();
-        st.size[i] = 0.025 + r * r * (front ? 0.06 : 0.1);
+        st.size[i] = 0.011 + r * r * r * (front ? 0.04 : 0.065);
       }
     }
 
