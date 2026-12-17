@@ -146,63 +146,48 @@ function species(t: number) {
 
 const foliage = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} />;
 
-// A sprig of real leaves on a transparent card: a fan of pointed leaves with midribs and a light/dark
-// gradient. Cards are scattered over each canopy clump so the silhouette is leafy, not a smooth blob.
+// One leaf per card (pointed oval, midrib, veins, light/dark gradient) on a transparent background.
+// Hundreds of thousands of these are instanced over the canopies so the crown is made of leaves.
 const leafCache: { map?: THREE.CanvasTexture } = {};
 function getLeafMap() {
   if (leafCache.map) return leafCache.map;
-  const S = 256;
+  const S = 128;
   const c = document.createElement("canvas");
   c.width = c.height = S;
   const g = c.getContext("2d")!;
-  const leaf = (len: number, ang: number, shade: number) => {
-    const w = len * 0.3;
-    g.save();
-    g.translate(S / 2, S * 0.93);
-    g.rotate(ang);
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.bezierCurveTo(w * 1.3, -len * 0.25, w * 1.1, -len * 0.75, 0, -len);
-    g.bezierCurveTo(-w * 1.1, -len * 0.75, -w * 1.3, -len * 0.25, 0, 0);
-    g.closePath();
-    const grad = g.createLinearGradient(-w, 0, w, 0);
-    grad.addColorStop(0, `hsl(110 30% ${52 * shade}%)`);
-    grad.addColorStop(0.5, `hsl(105 34% ${84 * shade}%)`);
-    grad.addColorStop(1, `hsl(110 30% ${60 * shade}%)`);
-    g.fillStyle = grad;
-    g.fill();
-    g.strokeStyle = `hsl(110 30% ${34 * shade}%)`;
-    g.lineWidth = 2.5;
-    g.stroke();
-    g.strokeStyle = `hsl(100 40% ${96 * shade}%)`;
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(0, -6);
-    g.lineTo(0, -len * 0.92);
-    g.stroke();
-    g.strokeStyle = `hsl(110 30% ${44 * shade}%)`;
-    g.lineWidth = 1.5;
-    for (let i = 1; i <= 4; i++) {
-      for (const sd of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(0, -len * 0.18 * i);
-        g.lineTo(sd * w * (1 - i * 0.14), -len * 0.18 * i - len * 0.14);
-        g.stroke();
-      }
+  const len = S * 0.94;
+  const w = len * 0.3;
+  g.translate(S / 2, S * 0.97);
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.bezierCurveTo(w * 1.5, -len * 0.25, w * 1.2, -len * 0.75, 0, -len);
+  g.bezierCurveTo(-w * 1.2, -len * 0.75, -w * 1.5, -len * 0.25, 0, 0);
+  g.closePath();
+  const grad = g.createLinearGradient(-w, 0, w, 0);
+  grad.addColorStop(0, "hsl(110 30% 50%)");
+  grad.addColorStop(0.5, "hsl(105 34% 84%)");
+  grad.addColorStop(1, "hsl(110 30% 60%)");
+  g.fillStyle = grad;
+  g.fill();
+  g.strokeStyle = "hsl(110 30% 34%)";
+  g.lineWidth = 3;
+  g.stroke();
+  g.strokeStyle = "hsl(100 40% 95%)";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(0, -4);
+  g.lineTo(0, -len * 0.9);
+  g.stroke();
+  g.strokeStyle = "hsl(110 30% 42%)";
+  g.lineWidth = 1.6;
+  for (let i = 1; i <= 4; i++) {
+    for (const sd of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(0, -len * 0.18 * i);
+      g.lineTo(sd * w * (1.05 - i * 0.17), -len * 0.18 * i - len * 0.14);
+      g.stroke();
     }
-    g.restore();
-  };
-  // back row dark, front row light, so each sprig has depth
-  const fan = [
-    [150, -1.05, 0.72],
-    [150, 1.05, 0.72],
-    [170, -0.6, 0.85],
-    [170, 0.6, 0.85],
-    [185, -0.25, 1],
-    [185, 0.25, 1],
-    [195, 0, 1.08],
-  ];
-  for (const [len, ang, shade] of fan) leaf(len, ang, shade);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -226,6 +211,26 @@ function getBushMap() {
 const bushy = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} map={getBushMap()} color={[1.8, 1.8, 1.8]} />;
 
 const flat = (c: string) => <meshStandardMaterial color={c} roughness={0.95} flatShading />;
+
+// Willow bark photo (public/bark.jpg + bark_n.jpg) wrapped round the trunks and limbs. The repeat is
+// chosen per part so a tile covers the same patch of wood whatever the cylinder's size.
+const barkCache: Record<string, { map: THREE.Texture; normal: THREE.Texture }> = {};
+function barkMaps(key: string, rx: number, ry: number) {
+  if (barkCache[key]) return barkCache[key];
+  const load = (url: string, srgb: boolean) => {
+    const t = new THREE.TextureLoader().load(url);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.anisotropy = 8;
+    return t;
+  };
+  return (barkCache[key] = { map: load("/bark.jpg", true), normal: load("/bark_n.jpg", false) });
+}
+function Bark({ k, rx, ry }: { k: string; rx: number; ry: number }) {
+  const b = barkMaps(k, rx, ry);
+  return <meshStandardMaterial map={b.map} normalMap={b.normal} color="#d8cdbd" roughness={0.95} />;
+}
 
 // Conifers: a straight trunk carrying seven drooping tiers of boughs. Each tier is a cone whose
 // rim is notched into a star so it reads as layered branches instead of a smooth party hat.
@@ -290,17 +295,18 @@ function Pines({ count, seed, sign, zMin, zMax }: { count: number; seed: number;
 // Broad-leaf shade trees: a thick flared trunk that forks into three limbs, carrying a layered
 // canopy of eleven foliage clumps (lighter on top, darker underneath), in four leaf colours.
 const CLUMPS = 16;
-const CARDS = 12;
 const LIMB_DIRS = [0, 2.1, 4.2];
 
+// `cards` = leaves per clump: dense near the road, fewer on the distant trees to keep the frame rate.
 function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
+  const CARDS = zMax <= 42 ? 90 : 26;
   const trunk = useMemo<Place>(
     () => (i, o, c) => {
       const t = treeSpot(i, seed, sign, zMin, zMax);
       const k = 0.85 + t.s * 0.45;
       o.position.set(t.x, 1.7 * k, t.z);
       o.scale.set(k, k, k);
-      c.set("#5a4130");
+      c.set("#ffffff");
     },
     [seed, sign, zMin, zMax],
   );
@@ -317,7 +323,7 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       o.position.set(t.x + d.x * len * 0.5, 3.0 * k + d.y * len * 0.5, t.z + d.z * len * 0.5);
       o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
       o.scale.set(k, len, k);
-      c.set("#5f4632");
+      c.set("#ffffff");
     },
     [seed, sign, zMin, zMax],
   );
@@ -375,111 +381,26 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       const y = -0.15 + rnd(i, 51) * 1.15;
       const rr = Math.sqrt(Math.max(0, 1 - y * y));
       const dir = new THREE.Vector3(Math.cos(u) * rr, y, Math.sin(u) * rr);
-      o.position.set(d.x + dir.x * d.sc * 1.0, d.y + dir.y * d.sc * 0.85, d.z + dir.z * d.sc * 1.0);
-      // card faces outward; its "up" leans away from the canopy centre, then spins about its normal
+      const rad = d.sc * (0.9 + rnd(i, 56) * 0.2);
+      o.position.set(d.x + dir.x * rad, d.y + dir.y * rad * 0.85, d.z + dir.z * rad);
       o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
       o.rotateZ(rnd(i, 52) * Math.PI * 2);
-      const w = d.sc * (0.95 + rnd(i, 53) * 0.45);
+      const w = d.sc * (0.3 + rnd(i, 53) * 0.2) * (CARDS < 40 ? 1.7 : 1);
       o.scale.set(w, w, w);
       const lift = 0.9 + rnd(i, 54) * 0.35 + (y > 0.4 ? 0.12 : 0);
       c.setHSL(d.hue + (rnd(i, 55) - 0.5) * 0.04, d.sat, Math.min(0.62, d.light * lift));
     },
-    [info],
+    [info, CARDS],
   );
   return (
     <>
       <Instances count={count} place={trunk}>
-        <cylinderGeometry args={[0.12, 0.22, 2.4, 6]} />
-        {flat("#ffffff")}
-      </Instances>
-      <Instances count={count * TIERS} place={tier}>
-        <primitive object={tierGeo} attach="geometry" />
-        {flat("#ffffff")}
-      </Instances>
-    </>
-  );
-}
-
-// Broad-leaf shade trees: a thick flared trunk that forks into three limbs, carrying a layered
-// canopy of eleven foliage clumps (lighter on top, darker underneath), in four leaf colours.
-const CLUMPS = 16;
-const LIMB_DIRS = [0, 2.1, 4.2];
-
-function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
-  const trunk = useMemo<Place>(
-    () => (i, o, c) => {
-      const t = treeSpot(i, seed, sign, zMin, zMax);
-      const k = 0.85 + t.s * 0.45;
-      o.position.set(t.x, 1.7 * k, t.z);
-      o.scale.set(k, k, k);
-      c.set("#5a4130");
-    },
-    [seed, sign, zMin, zMax],
-  );
-  const limb = useMemo<Place>(
-    () => (i, o, c) => {
-      const tree = Math.floor(i / 3);
-      const j = i % 3;
-      const t = treeSpot(tree, seed, sign, zMin, zMax);
-      const k = 0.85 + t.s * 0.45;
-      const a = t.rot + LIMB_DIRS[j];
-      const tilt = 0.5 + rnd(tree * 3 + j, 21) * 0.25;
-      const d = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
-      const len = 2.6 * k;
-      o.position.set(t.x + d.x * len * 0.5, 3.0 * k + d.y * len * 0.5, t.z + d.z * len * 0.5);
-      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
-      o.scale.set(k, len, k);
-      c.set("#5f4632");
-    },
-    [seed, sign, zMin, zMax],
-  );
-  const clump = useMemo<Place>(
-    () => (i, o, c) => {
-      const tree = Math.floor(i / CLUMPS);
-      const n = i % CLUMPS;
-      const t = treeSpot(tree, seed, sign, zMin, zMax);
-      const k = 0.85 + t.s * 0.45;
-      const j = (q: number) => (rnd(tree * CLUMPS + n, 30 + q) - 0.5) * 0.7;
-      let r: number, h: number, sc: number, ang: number, shade: number;
-      if (n < 7) {
-        // wide shaded skirt
-        ang = (n / 7) * Math.PI * 2 + t.rot;
-        r = 2.2 + j(1);
-        h = 4.4 + j(2) * 0.8;
-        sc = 1.5 + j(3) * 0.4;
-        shade = 0.7;
-      } else if (n < 12) {
-        ang = ((n - 7) / 5) * Math.PI * 2 + t.rot + 0.7;
-        r = 1.2 + j(1) * 0.6;
-        h = 5.5 + j(2) * 0.5;
-        sc = 1.45 + j(3) * 0.3;
-        shade = 0.95;
-      } else {
-        // small bright highlight puffs on top
-        ang = ((n - 12) / 4) * Math.PI * 2 + t.rot * 2;
-        r = 0.55 + j(1) * 0.5;
-        h = 6.6 + j(2) * 0.4;
-        sc = 0.95 + j(3) * 0.25;
-        shade = 1.25;
-      }
-      o.position.set(t.x + Math.cos(ang) * r * k, h * k, t.z + Math.sin(ang) * r * k);
-      o.rotation.set(rnd(i, 40) * 0.4, rnd(i, 41) * 6.28, rnd(i, 42) * 0.4);
-      o.scale.set(sc * k, sc * k * 0.8, sc * k);
-      const sp = species(t.t);
-      const hue = sp[0] + (rnd(i, 44) - 0.5) * 0.03 - (shade > 1 ? 0.025 : 0);
-      c.setHSL(hue, sp[1], Math.min(0.62, sp[2] * shade * (0.92 + rnd(i, 43) * 0.2)));
-    },
-    [seed, sign, zMin, zMax],
-  );
-  return (
-    <>
-      <Instances count={count} place={trunk}>
-        <cylinderGeometry args={[0.2, 0.45, 3.4, 8]} />
-        {flat("#ffffff")}
+        <cylinderGeometry args={[0.2, 0.45, 3.4, 12]} />
+        <Bark k="trunk" rx={1} ry={1.6} />
       </Instances>
       <Instances count={count * 3} place={limb}>
-        <cylinderGeometry args={[0.07, 0.14, 1, 6]} />
-        {flat("#ffffff")}
+        <cylinderGeometry args={[0.07, 0.14, 1, 8]} />
+        <Bark k="limb" rx={0.6} ry={3.2} />
       </Instances>
       <Instances count={count * CLUMPS} place={clump}>
         <primitive object={BLOB} attach="geometry" />
