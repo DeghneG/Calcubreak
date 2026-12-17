@@ -593,7 +593,7 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
       const u = stageW / 1200;
       const stageTop = h - stageW / 3;
       const py = stageTop + (jeep ? 160 : 178) * u;
-      const L = (jeep ? 262 : 244) * u;
+      const L = (jeep ? 360 : 335) * u; // long blades, like a real tandem pair
 
       // advance the wiper cycle
       const on = wipersRef.current && !reduce;
@@ -690,13 +690,13 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
         const dy = -Math.sin(a);
         ctx.lineCap = "round";
         ctx.strokeStyle = "#0a0a0b";
-        ctx.lineWidth = Math.max(2.5, L * 0.02);
+        ctx.lineWidth = Math.max(3.5, L * 0.022);
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(px + dx * L * 0.97, py + dy * L * 0.97);
         ctx.stroke();
         ctx.strokeStyle = "#050506";
-        ctx.lineWidth = Math.max(4, L * 0.032);
+        ctx.lineWidth = Math.max(6, L * 0.034);
         ctx.beginPath();
         ctx.moveTo(px + dx * L * 0.2, py + dy * L * 0.2);
         ctx.lineTo(px + dx * L, py + dy * L);
@@ -709,7 +709,7 @@ function Windshield({ wet, wipers, jeep }: { wet: boolean; wipers: boolean; jeep
         ctx.stroke();
         ctx.fillStyle = "#1a1c20";
         ctx.beginPath();
-        ctx.arc(px, py, Math.max(3.5, L * 0.025), 0, Math.PI * 2);
+        ctx.arc(px, py, Math.max(5, L * 0.028), 0, Math.PI * 2);
         ctx.fill();
       }
       raf = requestAnimationFrame(frame);
@@ -731,7 +731,6 @@ function DriverHud({
   crash,
   runKey,
   wet,
-  wipers,
 }: {
   vehicle: VehicleId;
   speedoRef: React.RefObject<HTMLDivElement | null>;
@@ -740,13 +739,12 @@ function DriverHud({
   crash: boolean;
   runKey: number;
   wet: boolean;
-  wipers: boolean;
 }) {
   const spec = VEHICLES[vehicle];
   const bike = spec.shape === "motorcycle";
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      {!bike && <Windshield wet={wet} wipers={wipers} jeep={spec.shape === "jeepney"} />}
+      {!bike && <Windshield wet={wet} wipers={wet} jeep={spec.shape === "jeepney"} />}
       {/* run cues: drawn under the cabin so pillars and dash stay in front */}
       {phase === "braking" && <div className="hud-brake-vignette absolute inset-0" />}
       {phase === "done" && crash && <div key={runKey} className="hud-crash-flash absolute inset-0" />}
@@ -793,7 +791,6 @@ export default function CalcuBreak() {
   const [surface, setSurface] = useState<SurfaceId>("wet");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
-  const [wipers, setWipers] = useState(false);
   const [reactionS, setReactionS] = useState(1.5);
   const [pedalPct, setPedalPct] = useState(100);
   const [obstacleAt, setObstacleAt] = useState(60); // fixed spot on the road, metres from the start line
@@ -970,7 +967,6 @@ export default function CalcuBreak() {
             crash={impact > 0}
             runKey={runId}
             wet={surface === "wet"}
-            wipers={wipers}
           />
         )}
         <div className="sr-only" aria-live="polite">
@@ -1250,7 +1246,6 @@ export default function CalcuBreak() {
             <Toggle hint="Plays the run at about a third of real speed so you can watch the reaction and braking phases." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
             <Toggle hint="After the run, the chase camera moves in on the space left between the vehicle and the obstacle. Only affects the chase view." label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
             <Toggle hint="Anti-lock brakes pulse the brakes so the wheels keep rolling and gripping. Switch off to see what happens when a hard stab on the pedal locks the wheels and they slide, which gives a longer stop." label="ABS" checked={abs} onChange={edit(setAbs)} />
-            <Toggle hint="Turns the windshield wipers on. Visible in the driver view when the road is wet." label="Wipers" checked={wipers} onChange={setWipers} />
           </div>
         </Module>
 
