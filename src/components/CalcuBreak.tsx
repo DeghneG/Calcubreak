@@ -181,17 +181,39 @@ function Tour({ step, setStep, onClose }: { step: number; setStep: (n: number) =
           r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
         }
       }
+      // Phone: the card sits over the 3D view, so bring the target just under the sticky START
+      // button at the top of the scrolling panel.
+      if (r && t.target && t.target !== "start" && !t.area && window.innerWidth < 640 && !fitted) {
+        let p: HTMLElement | null = (document.querySelector(`[data-tour~="${t.target}"]`) as HTMLElement | null)?.parentElement ?? null;
+        while (p) {
+          const oy = getComputedStyle(p).overflowY;
+          if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight) break;
+          p = p.parentElement;
+        }
+        if (p) {
+          const delta = r.y - (p.getBoundingClientRect().top + 100);
+          if (Math.abs(delta) > 4) {
+            p.scrollBy({ top: delta, behavior: "instant" });
+            fitted = true;
+            measure();
+            return;
+          }
+        }
+      }
       setBox(r);
     };
-    if (t.target && !t.area) {
+    let fitted = false;
+    if (t.target && !t.area && window.innerWidth >= 640) {
       const first = document.querySelector(`[data-tour~="${t.target}"]`);
       first?.scrollIntoView({ block: "nearest" });
     }
     measure();
     const id = window.setTimeout(measure, 120); // after any scroll settles
+    const id2 = window.setTimeout(measure, 450);
     window.addEventListener("resize", measure);
     return () => {
       window.clearTimeout(id);
+      window.clearTimeout(id2);
       window.removeEventListener("resize", measure);
     };
   }, [t]);
@@ -205,6 +227,11 @@ function Tour({ step, setStep, onClose }: { step: number; setStep: (n: number) =
     const cw = el.offsetWidth;
     const ch = el.offsetHeight;
     const m = 16;
+    if (vw < 640 && box) {
+      const low = box.y + box.h / 2 < vh * 0.45;
+      setCard({ left: (vw - cw) / 2, top: low ? vh - ch - 8 : 8 });
+      return;
+    }
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     if (!box) {
       setCard({ left: (vw - cw) / 2, top: (vh - ch) / 2 });
@@ -239,10 +266,10 @@ function Tour({ step, setStep, onClose }: { step: number; setStep: (n: number) =
       )}
       <div
         ref={cardRef}
-        className="absolute w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-white/15 bg-[#12161a] p-5 text-sm leading-relaxed text-white/85 shadow-2xl transition-all duration-300"
+        className="absolute max-h-[46vh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-white/15 bg-[#12161a] p-5 text-sm leading-relaxed max-sm:w-[calc(100vw-1rem)] max-sm:p-3.5 max-sm:text-[13px] max-sm:leading-snug text-white/85 shadow-2xl transition-all duration-300"
         style={card ? { left: card.left, top: card.top } : { left: 16, top: 16, visibility: "hidden" }}
       >
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex items-center justify-between max-sm:mb-1.5">
           <span className="text-[11px] tracking-widest text-white/50">
             STEP {step + 1} OF {TOUR.length}
           </span>
@@ -250,9 +277,9 @@ function Tour({ step, setStep, onClose }: { step: number; setStep: (n: number) =
             Skip
           </button>
         </div>
-        <h2 className="mb-2 text-lg font-semibold text-white">{t.title}</h2>
+        <h2 className="mb-2 text-lg font-semibold text-white max-sm:mb-1 max-sm:text-base">{t.title}</h2>
         <div>{t.body}</div>
-        <div className="mt-5 flex items-center justify-between">
+        <div className="mt-5 flex items-center justify-between max-sm:mt-3">
           <div className="flex gap-1.5" aria-hidden>
             {TOUR.map((_, i) => (
               <span key={i} className={`h-1.5 w-1.5 rounded-full ${i === step ? "bg-[#ffc21a]" : "bg-white/25"}`} />
