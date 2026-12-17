@@ -22,7 +22,7 @@ import {
   type VehicleId,
 } from "@/lib/physics";
 import DriverInterior from "./DriverInterior";
-import type { Phase, Pov } from "./Scene";
+import type { MapId, Phase, Pov } from "./Scene";
 
 const Scene = dynamic(() => import("./Scene"), {
   ssr: false,
@@ -850,7 +850,7 @@ function DriverHud({
 }
 
 export default function CalcuBreak() {
-  const [vehicle, setVehicle] = useState<VehicleId>(() => ((typeof window !== "undefined" && window.location.hash.slice(1).split(",")[0]) || "jeepney") as VehicleId);
+  const [vehicle, setVehicle] = useState<VehicleId>("jeepney");
   const [condition, setCondition] = useState<ConditionId>("new");
   const [abs, setAbs] = useState(true);
   const [gradePct, setGradePct] = useState(0);
@@ -864,9 +864,10 @@ export default function CalcuBreak() {
   const [obstacleAt, setObstacleAt] = useState(60); // fixed spot on the road, metres from the start line
   const [startM, setStartM] = useState(20);
   const [showGhost, setShowGhost] = useState(false);
+  const [map, setMap] = useState<MapId>("road");
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
-  const [chosenPov, setPov] = useState<Pov>(() => ((typeof window !== "undefined" && window.location.hash.slice(1).split(",")[1]) || "chase") as Pov);
+  const [chosenPov, setPov] = useState<Pov>("chase");
   const speedoRef = useRef<HTMLDivElement>(null);
   const gapHudRef = useRef<HTMLSpanElement>(null);
   const [runId, setRunId] = useState(0);
@@ -875,7 +876,7 @@ export default function CalcuBreak() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        if (false && !localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
       } catch {}
     }, 0);
     return () => clearTimeout(id);
@@ -1063,6 +1064,7 @@ export default function CalcuBreak() {
           </button>
         </div>
         <Scene
+          map={map}
           vehicle={vehicle}
           condition={condition}
           surface={surface}
@@ -1109,7 +1111,7 @@ export default function CalcuBreak() {
             phase={phase}
             crash={impact > 0}
             runKey={runId}
-            wet={surface === "wet"}
+            wet={surface === "wet" && map === "road"}
           />
         )}
         <div className="sr-only" aria-live="polite">
@@ -1308,6 +1310,20 @@ export default function CalcuBreak() {
               )}
             </p>
           </div>
+        </Module>
+
+        <Module title="Map" tour="setup">
+          <div className="grid grid-cols-2 gap-2">
+            <PushButton active={map === "road"} onClick={() => setMap("road")}>
+              1 · Road
+            </PushButton>
+            <PushButton active={map === "studio"} onClick={() => setMap("studio")}>
+              2 · Studio
+            </PushButton>
+          </div>
+          <p className="engrave mt-1.5 text-center text-[11px]">
+            {map === "road" ? "A country road with trees, houses and rain on wet days." : "A plain photo studio: dark floor, grey backdrop, no weather."}
+          </p>
         </Module>
 
         {/* Settings */}
