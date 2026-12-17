@@ -125,6 +125,16 @@ function rockGeometry(kind: number, seed: number) {
     col[i * 3 + 2] = c.b;
   }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  // box-projected UVs (per flat face, dominant axis) so the rock photo tiles without stretching
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const [u, v] = ay >= ax && ay >= az ? [x, z] : ax >= az ? [z, y] : [x, y];
+    uv[i * 2] = u * 0.7;
+    uv[i * 2 + 1] = v * 0.7;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   return g;
 }
 const ROCKS = [rockGeometry(0, 3.1), rockGeometry(1, 7.7), rockGeometry(2, 11.3)];
@@ -516,8 +526,17 @@ function Grass() {
   );
 }
 
+const ROCK_GAIN = new THREE.Color(2.4, 2.4, 2.4);
 function Rocks() {
   const COUNT = 190;
+  const rockMap = useMemo(() => {
+    const t = new THREE.TextureLoader().load("/rock.jpg");
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    return t;
+  }, []);
+  useEffect(() => () => rockMap.dispose(), [rockMap]);
   const mk = (v: number) =>
     ((i, o, c) => {
       const k = i * 3 + v;
@@ -536,7 +555,7 @@ function Rocks() {
       {ROCKS.map((g, v) => (
         <Instances key={v} count={COUNT} place={places[v]}>
           <primitive object={g} attach="geometry" />
-          {foliage()}
+          <meshStandardMaterial vertexColors flatShading map={rockMap} color={ROCK_GAIN} roughness={0.95} />
         </Instances>
       ))}
     </>
