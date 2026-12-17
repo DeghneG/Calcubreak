@@ -31,6 +31,7 @@ export type SceneProps = {
   condition: ConditionId; // age and wear: tyres, brakes and paint
   surface: SurfaceId;
   compareSurface: SurfaceId; // the left lane's road when compare mode is on
+  compareCondition: ConditionId; // the left lane vehicle's tyres and brakes when compare mode is on
   speedKmh: number;
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
@@ -61,23 +62,24 @@ const LANE_Z = 1.9;
 const ROAD_TINT: Record<SurfaceId, [number, number, number]> = {
   dry: [1.9, 1.9, 1.95],
   wet: [1.0, 1.1, 1.3],
-  muddy: [2.3, 1.7, 1.1],
+  muddy: [1.5, 1.35, 1.2], // the mud photo is already brown, so this only lifts it a little
 };
-function useAsphalt() {
+function useRoadTexture(src: string, tileM: number) {
   return useMemo(() => {
-    const t = new THREE.TextureLoader().load("/asphalt.jpg");
+    const t = new THREE.TextureLoader().load(src);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
-    t.repeat.set(340 / 3.2, ROAD_W / 3.2);
+    t.repeat.set(340 / tileM, ROAD_W / tileM);
     t.anisotropy = 8;
     return t;
-  }, []);
+  }, [src, tileM]);
 }
 
 // One half (or all) of the road surface. Halves are clipped at the centre line, so the left half
 // can be dry while the right half is wet.
 function RoadHalf({ surface, side }: { surface: SurfaceId; side: -1 | 0 | 1 }) {
-  const asphalt = useAsphalt();
+  const asphalt = useRoadTexture("/asphalt.jpg", 3.2);
+  const mud = useRoadTexture("/mud.jpg", 1.8);
   const planes = useMemo(
     () => (side === 0 ? [] : [new THREE.Plane(new THREE.Vector3(0, 0, side), 0)]),
     [side],
@@ -86,9 +88,9 @@ function RoadHalf({ surface, side }: { surface: SurfaceId; side: -1 | 0 | 1 }) {
     <mesh position={[100, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={[340, ROAD_W]} />
       <meshStandardMaterial
-        map={asphalt}
+        map={surface === "muddy" ? mud : asphalt}
         color={ROAD_TINT[surface]}
-        roughness={surface === "wet" ? 0.35 : 0.95}
+        roughness={surface === "wet" ? 0.35 : surface === "muddy" ? 0.8 : 0.95}
         clippingPlanes={planes}
       />
     </mesh>
@@ -302,11 +304,12 @@ function agedPaint(hex: string, condition: ConditionId): string {
 const RESULT_DELAY_S = 1; // pause between the vehicle stopping or crashing and the result appearing
 
 function World(props: SceneProps) {
-  const { vehicle, condition, surface, compareSurface,  speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, condition, surface, compareSurface, compareCondition,  speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
   // Compare mode splits the scene down the centre line: a second road on the left, your road on the right.
-  const split = showGhost && compareSurface !== surface;
-  const mainZ = split ? LANE_Z : -LANE_Z;
+  const split = showGhost && compareSurface !== surface; // two different road surfaces
+  const twoLanes = showGhost && (split || compareCondition !== condition); // two vehicles side by side
+  const mainZ = twoLanes ? LANE_Z : -LANE_Z;
   const ghostZ = -mainZ;
   // A wet road comes with rain and an overcast sky; dry and muddy roads sit under sun.
   const rightRain = surface === "wet";
@@ -316,8 +319,9 @@ function World(props: SceneProps) {
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
   const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct };
   const main: BrakeInput = brakeInputFor(cond);
-  const ghost: BrakeInput = brakeInputFor(cond, compareSurface);
+  const ghost: BrakeInput = brakeInputFor({ ...cond, condition: compareCondition }, compareSurface);
   const paint = useMemo(() => agedPaint(VEHICLES[vehicle].color, condition), [vehicle, condition]);
+  const ghostPaint = useMemo(() => agedPaint(VEHICLES[vehicle].color, compareCondition), [vehicle, compareCondition]);
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
   // The result is shown RESULT_DELAY_S after the vehicle itself stops or hits the obstacle. The scene
@@ -559,9 +563,9 @@ function World(props: SceneProps) {
         <Vehicle type={vehicle} color={paint} rig={mainRig} passengers={passengers} />
       </group>
 
-      {split && (
+      {twoLanes && (
         <group ref={ghostRef} position={[0, 0, ghostZ]}>
-          <Vehicle type={vehicle} color={paint} rig={ghostRig} passengers={passengers} />
+          <Vehicle type={vehicle} color={ghostPaint} rig={ghostRig} passengers={passengers} />
         </group>
       )}
     </>

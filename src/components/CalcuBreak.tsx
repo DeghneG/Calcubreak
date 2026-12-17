@@ -139,7 +139,7 @@ const TOUR: TourStep[] = [
     target: "view",
     body: (
       <p>
-        Turn on <b>Compare two roads</b> to split the road: a second road surface on the left, your own on the right.
+        Turn on <b>Compare side by side</b> to put a second vehicle in the left lane. Give it a different road surface, or different tyres and brakes, and watch both stop together.
         You can also slow the run down, or switch ABS off to see locked wheels.
       </p>
     ),
@@ -856,6 +856,7 @@ export default function CalcuBreak() {
   const [gradePct, setGradePct] = useState(0);
   const [surface, setSurface] = useState<SurfaceId>("wet");
   const [compareSurface, setCompareSurface] = useState<SurfaceId>("dry");
+  const [compareCondition, setCompareCondition] = useState<ConditionId>("old");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const reactionS = 0; // braking starts the moment the vehicle reaches the brake point
@@ -874,7 +875,7 @@ export default function CalcuBreak() {
   useEffect(() => {
     const id = setTimeout(() => {
       try {
-        if (!localStorage.getItem("calcubreak-tour-seen")) setTour(0);
+        if (false && !localStorage.getItem("calcubreak-tour-seen")) setTour(0);
       } catch {}
     }, 0);
     return () => clearTimeout(id);
@@ -930,7 +931,15 @@ export default function CalcuBreak() {
   const impactKJ = kineticEnergyKJ(massKg, impact);
   const lengths = d.totalM / VEHICLES[vehicle].lengthM;
   const margin = obstacleM - d.totalM;
-  const span = Math.max(d.totalM, obstacleM) * 1.08;
+  // Compare mode: the left lane has its own surface and tyres, so it gets its own result.
+  const inputL = brakeInputFor({ ...conditions, condition: compareCondition }, compareSurface);
+  const dL = stoppingDistances(inputL);
+  const impactL = impactSpeedKmh(inputL, obstacleM);
+  const lanes = [
+    { key: "L", name: "Left lane", surf: compareSurface, cond: compareCondition, dd: dL, imp: impactL },
+    { key: "R", name: "Right lane", surf: surface, cond: condition, dd: d, imp: impact },
+  ];
+  const span = Math.max(d.totalM, showGhost ? dL.totalM : 0, obstacleM) * 1.08;
   const pct = (m: number) => `${(m / span) * 100}%`;
   // After a run: what would have changed the outcome.
   const hints: string[] = [];
@@ -976,7 +985,7 @@ export default function CalcuBreak() {
     }
   }
   // Compare mode splits the road into two surfaces, which the driver's-seat view cannot show.
-  const compare = showGhost && compareSurface !== surface;
+  const compare = showGhost && (compareSurface !== surface || compareCondition !== condition);
   const pov: Pov = compare && chosenPov === "driver" ? "chase" : chosenPov;
   // Pedal pressure at which the tyres, not the brakes, become the limit.
   const satPct = Math.min(
@@ -1000,7 +1009,7 @@ export default function CalcuBreak() {
               onClick={() => setPov(v.id)}
               aria-pressed={pov === v.id}
               disabled={compare && v.id === "driver"}
-              title={compare && v.id === "driver" ? "Not available while comparing roads. Turn off Compare to use the driver's seat." : undefined}
+              title={compare && v.id === "driver" ? "Not available while comparing. Turn off Compare to use the driver's seat." : undefined}
               className="camkey"
             >
               <CamIcon id={v.id} />
@@ -1009,27 +1018,53 @@ export default function CalcuBreak() {
           ))}
         </nav>
         <div className="road-dock absolute left-3 top-36 z-20 max-sm:left-2 max-sm:top-[7.25rem]" data-tour="road" role="group" aria-label="Road surface">
-          {[
-            { label: compare || showGhost ? "Right lane" : "Road surface", value: surface, set: setSurface },
-            ...(showGhost ? [{ label: "Left lane", value: compareSurface, set: setCompareSurface }] : []),
-          ].map((row) => (
-            <div key={row.label} className="road-row">
-              <span className="road-label">{row.label}</span>
+          {!showGhost ? (
+            <div className="road-row">
+              <span className="road-label">Road surface</span>
               <div className="flex gap-1">
                 {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
-                  <button key={id} type="button" aria-pressed={row.value === id} onClick={() => edit(row.set)(id)} className="camkey roadkey">
+                  <button key={id} type="button" aria-pressed={surface === id} onClick={() => edit(setSurface)(id)} className="camkey roadkey">
                     {SURFACES[id].label.replace(" road", "")}
                   </button>
                 ))}
               </div>
             </div>
-          ))}
+          ) : (
+            <div className="cmp-grid">
+              <span />
+              <span className="road-label">Left lane</span>
+              <span className="road-label">Right lane</span>
+              <span className="road-label">Road</span>
+              <select aria-label="Left lane road" className="road-select" value={compareSurface} onChange={(e) => edit(setCompareSurface)(e.target.value as SurfaceId)}>
+                {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
+                  <option key={id} value={id}>{SURFACES[id].label.replace(" road", "")}</option>
+                ))}
+              </select>
+              <select aria-label="Right lane road" className="road-select" value={surface} onChange={(e) => edit(setSurface)(e.target.value as SurfaceId)}>
+                {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
+                  <option key={id} value={id}>{SURFACES[id].label.replace(" road", "")}</option>
+                ))}
+              </select>
+              <span className="road-label">Tyres</span>
+              <select aria-label="Left lane tyres" className="road-select" value={compareCondition} onChange={(e) => edit(setCompareCondition)(e.target.value as ConditionId)}>
+                {CONDITION_IDS.map((id) => (
+                  <option key={id} value={id}>{CONDITIONS[id].label}</option>
+                ))}
+              </select>
+              <select aria-label="Right lane tyres" className="road-select" value={condition} onChange={(e) => edit(setCondition)(e.target.value as ConditionId)}>
+                {CONDITION_IDS.map((id) => (
+                  <option key={id} value={id}>{CONDITIONS[id].label}</option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <Scene
           vehicle={vehicle}
           condition={condition}
           surface={surface}
           compareSurface={compareSurface}
+          compareCondition={compareCondition}
           speedKmh={speedKmh}
           massKg={massKg}
           passengers={isJeep ? people : 0}
@@ -1062,11 +1097,6 @@ export default function CalcuBreak() {
             ? How it works
           </button>
           <p className="text-xs text-white/60 max-sm:hidden">See how far you really need to stop.</p>
-          {compare && (
-            <p className="mt-2 inline-block rounded bg-white/10 max-sm:hidden px-2 py-0.5 text-xs text-white/80">
-              Left lane: {SURFACES[compareSurface].label.toLowerCase()} · Right lane: {SURFACES[surface].label.toLowerCase()}
-            </p>
-          )}
         </div>
         {pov === "driver" && (
           <DriverHud
@@ -1166,6 +1196,30 @@ export default function CalcuBreak() {
 
         {/* Result */}
         <Module title="Result: stopping distance" tour="result">
+          {showGhost && (
+            <div className="glass mb-3 grid grid-cols-2 gap-2 p-3" aria-label="Result for each lane">
+              {lanes.map((l) => {
+                const crash = l.imp > 0;
+                return (
+                  <div key={l.key} className={`rounded-md border p-2 text-center ${crash ? "border-[#c8452d]/60 bg-[#c8452d]/10" : "border-[#2f7f79]/60 bg-[#2f7f79]/10"}`}>
+                    <p className="engrave !text-[9.5px]">{l.name}</p>
+                    <p className="text-[11px] text-white/70">
+                      {SURFACES[l.surf].label.replace(" road", "")} · {CONDITIONS[l.cond].label}
+                    </p>
+                    <p className={`digits mt-1 text-xl font-bold ${crash ? "glow-red" : "glow-green"}`}>{l.dd.totalM.toFixed(1)} m</p>
+                    <p className="engrave !text-[9px]">total needed</p>
+                    <p className="mt-1 text-xs text-white/80">braking {l.dd.brakingM.toFixed(1)} m</p>
+                    <p className={`mt-1 text-xs font-semibold ${crash ? "text-[#ff8a73]" : "text-[#6fd1c9]"}`}>
+                      {crash ? `Crash at ${Math.round(l.imp)} km/h` : `Stops ${(obstacleM - l.dd.totalM).toFixed(1)} m short`}
+                    </p>
+                  </div>
+                );
+              })}
+              <p className="col-span-2 text-center text-[11px] text-white/60">
+                {dL.totalM === d.totalM ? "Both lanes need the same distance." : `The ${dL.totalM > d.totalM ? "left" : "right"} lane needs ${Math.abs(dL.totalM - d.totalM).toFixed(1)} m more.`} The details below are for the right lane.
+              </p>
+            </div>
+          )}
           <div className="glass p-3">
             <div className="relative h-6 overflow-hidden rounded-sm bg-black/60 ring-1 ring-white/10">
               <div className="absolute inset-y-0 left-0 bg-[#ff4b3a]/90" style={{ width: pct(d.brakingM) }} />
@@ -1316,7 +1370,7 @@ export default function CalcuBreak() {
         {/* Options */}
         <Module title="Options" tour="view">
           <div className="grid grid-cols-4 gap-2">
-            <Toggle hint="Splits the road down the middle: the left lane gets a second road surface (dry by default), the right lane is your chosen surface. Both vehicles brake at the same moment so you can see how much farther a wet or muddy road costs you." label="Compare two roads" checked={showGhost} onChange={edit(setShowGhost)} />
+            <Toggle hint="Splits the road down the middle: the left lane gets its own road surface and tyre condition (dry and brand new by default), the right lane is your chosen setup. Both vehicles brake at the same moment so you can see how much farther a wet or muddy road costs you." label="Compare side by side" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle hint="Plays the run at about a third of real speed so you can watch the braking." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
             <Toggle hint="After the run, the chase camera moves in on the space left between the vehicle and the obstacle. Only affects the chase view." label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
             <Toggle hint="Anti-lock brakes pulse the brakes so the wheels keep rolling and gripping. Switch off to see what happens when a hard stab on the pedal locks the wheels and they slide, which gives a longer stop." label="ABS" checked={abs} onChange={edit(setAbs)} />
