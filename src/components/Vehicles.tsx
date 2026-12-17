@@ -14,6 +14,8 @@ import { VEHICLES, type VehicleId } from "@/lib/physics";
 export type VehicleRig = {
   distRef: { current: number };
   brakeRef: { current: boolean };
+  /** every tyre registers its position here (vehicle-local x and z, radius) so effects can emit from it */
+  wheels?: { current: { x: number; z: number; r: number }[] };
 };
 const RigContext = createContext<VehicleRig | null>(null);
 
@@ -74,6 +76,15 @@ function Wheel({
   dark?: boolean;
 }) {
   const rig = useContext(RigContext);
+  useEffect(() => {
+    const list = rig?.wheels;
+    if (!list) return;
+    const w = { x, z, r };
+    list.current.push(w);
+    return () => {
+      list.current = list.current.filter((q) => q !== w);
+    };
+  }, [rig, x, z, r]);
   const gun = useMemo(() => new THREE.MeshStandardMaterial({ color: "#34373d", metalness: 0.85, roughness: 0.3 }), []);
   useEffect(() => () => gun.dispose(), [gun]);
   const spin = useRef<THREE.Group>(null);

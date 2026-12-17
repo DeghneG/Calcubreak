@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { VEHICLES, type VehicleId } from "@/lib/physics";
 
 // Mud thrown up by the tyres on a muddy road. Clods and droplets leave the wheels while the
 // vehicle moves, fly out sideways and up, and fall back to the road under gravity. The rate and the
@@ -14,21 +13,19 @@ const N = 720;
 const G = 9.8;
 const GROUND = 0.03;
 
-const TRACK_HALF: Record<string, number> = { sedan: 0.8, suv: 0.82, pickup: 0.85, jeepney: 0.9, motorcycle: 0.02 };
 const SHADES = ["#5a4128", "#4a3420", "#6b4d30", "#3d2b1a", "#74553a"];
 
 export default function MudSplash({
-  type,
+  wheelsRef,
   distRef,
   z,
   active,
 }: {
-  type: VehicleId;
+  wheelsRef: { current: { x: number; z: number; r: number }[] };
   distRef: { current: number };
   z: number;
   active: boolean;
 }) {
-  const spec = VEHICLES[type];
   const mesh = useRef<THREE.InstancedMesh>(null);
   const geo = useMemo(() => new THREE.IcosahedronGeometry(1, 0), []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.92, flatShading: true }), []);
@@ -80,30 +77,28 @@ export default function MudSplash({
     }
     m.visible = true;
 
-    // emit from the rear tyres (and a little from the front ones)
-    const bike = spec.shape === "motorcycle";
-    const rearX = bike ? -(spec.lengthM - 0.35) : spec.shape === "jeepney" ? -spec.lengthM * 0.8 : -(spec.lengthM - 1.0);
-    const frontX = bike ? -0.5 : -0.95;
-    const hw = TRACK_HALF[spec.shape] ?? 0.8;
-    if (v > 0.8) {
+    // emit from every tyre the vehicle has: the wheels register their own positions
+    const wheels = wheelsRef.current;
+    if (v > 0.8 && wheels.length > 0) {
       st.acc += Math.min(v * 22, 340) * dt;
       while (st.acc >= 1) {
         st.acc -= 1;
+        const w = wheels[Math.floor(Math.random() * wheels.length)];
         const i = st.cursor;
         st.cursor = (st.cursor + 1) % N;
-        const front = Math.random() < 0.22;
-        const side = bike ? (Math.random() < 0.5 ? -1 : 1) : Math.random() < 0.5 ? -1 : 1;
+        const side = Math.abs(w.z) > 0.05 ? Math.sign(w.z) : Math.random() < 0.5 ? -1 : 1;
         const k = i * 3;
-        st.pos[k] = distRef.current + (front ? frontX : rearX) + (Math.random() - 0.5) * 0.3;
-        st.pos[k + 1] = 0.08 + Math.random() * 0.2;
-        st.pos[k + 2] = z + side * (hw + (Math.random() - 0.5) * 0.18);
+        // thrown off the back of the tread, just above the contact patch
+        st.pos[k] = distRef.current + w.x - w.r * 0.7 + (Math.random() - 0.5) * 0.2;
+        st.pos[k + 1] = 0.05 + Math.random() * w.r * 0.8;
+        st.pos[k + 2] = z + w.z + side * (0.05 + Math.random() * 0.1);
         const power = 0.5 + Math.min(v / 20, 1.1);
-        st.vel[k] = v * (0.12 + Math.random() * 0.45) * (front ? 0.5 : 1); // ground-frame: left behind by the vehicle
+        st.vel[k] = v * (0.12 + Math.random() * 0.45); // ground-frame: left behind by the vehicle
         st.vel[k + 1] = (1.4 + Math.random() * 3.4) * power;
         st.vel[k + 2] = side * (0.5 + Math.random() * 2.2) * power + (Math.random() - 0.5) * 0.8;
         st.life[i] = 1.6;
         const r = Math.random();
-        st.size[i] = 0.011 + r * r * r * (front ? 0.04 : 0.065);
+        st.size[i] = 0.011 + r * r * r * (0.03 + w.r * 0.1);
       }
     }
 

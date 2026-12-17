@@ -370,8 +370,56 @@ body {
     padding: 4px;
   }
   .camkey.roadkey {
-    min-width: 46px;
+    min-width: 40px;
     padding: 10px 4px 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+  }
+  /* Phone: icon-only camera keys, and the road dock becomes one compact row under them */
+  .camera-dock .camkey {
+    min-width: 40px;
+    padding: 11px 6px 8px;
+  }
+  .road-dock {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: calc(100% - 1rem);
+  }
+  .road-dock .road-row > .road-label {
+    display: none;
+  }
+  .road-drop {
+    padding: 8px 7px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+  .road-select {
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+  }
+  .cmp-grid {
+    gap: 4px;
+  }
+}
+/* Phone and tablet: keep START in reach while the console scrolls */
+@media (max-width: 1023px) {
+  .start-stick {
+    position: sticky;
+    top: -1px;
+    z-index: 6;
+    margin: -6px -4px 0;
+    padding: 6px 4px 10px;
+    background: linear-gradient(180deg, #1c1f24 82%, rgba(28, 31, 36, 0));
+  }
+  .start-stick .brake-frame {
+    padding: 6px;
+  }
+  .start-stick .brake-cap {
+    padding: 9px 0;
+    font-size: 17px;
   }
 }
 

@@ -1004,7 +1004,7 @@ export default function CalcuBreak() {
   return (
     <main className="grid h-dvh grid-rows-[48dvh_1fr] lg:grid-cols-[1fr_440px] lg:grid-rows-1">
       <section className="relative min-h-0" data-tour="scene">
-        <div className="camera-dock absolute right-3 top-3 z-20 max-sm:right-2 max-sm:top-[7.25rem] max-sm:scale-90 max-sm:origin-top-right" role="group" aria-label="Zoom">
+        <div className="camera-dock absolute right-3 top-3 z-20 max-sm:right-2 max-sm:top-auto max-sm:bottom-2 max-sm:scale-90 max-sm:origin-bottom-right" role="group" aria-label="Zoom">
           <button type="button" className="camkey zoomkey" aria-label="Zoom out" disabled={zoomPct <= 50} onClick={() => setZoomPct((z) => Math.max(50, z - 25))}>
             −
           </button>
@@ -1018,7 +1018,7 @@ export default function CalcuBreak() {
         <nav
           aria-label="Camera view"
           data-tour="camera"
-          className="camera-dock absolute left-1/2 top-3 z-20 -translate-x-1/2 max-sm:top-11"
+          className="camera-dock absolute left-1/2 top-3 z-20 -translate-x-1/2 max-sm:left-auto max-sm:right-2 max-sm:top-2 max-sm:translate-x-0"
         >
           {POVS.map((v) => (
             <button
@@ -1031,11 +1031,11 @@ export default function CalcuBreak() {
               className="camkey"
             >
               <CamIcon id={v.id} />
-              {v.label}
+              <span className="max-sm:sr-only">{v.label}</span>
             </button>
           ))}
         </nav>
-        <div className="road-dock absolute left-3 top-36 z-20 max-sm:left-2 max-sm:top-[7.25rem]" data-tour="road" role="group" aria-label="Road surface">
+        <div className="road-dock absolute left-3 top-36 z-20 max-sm:left-2 max-sm:top-[3.6rem]" data-tour="road" role="group" aria-label="Road surface">
           {!showGhost ? (
             <div className="road-row">
               <span className="road-label">Road surface</span>
@@ -1178,7 +1178,8 @@ export default function CalcuBreak() {
           </div>
         </div>
 
-        {/* Start */}
+        {/* Start (stays pinned to the top of the console on phones so it is always in reach) */}
+        <div className="start-stick">
         <div className="brake-frame" data-tour="start">
           <button
             type="button"
@@ -1189,8 +1190,9 @@ export default function CalcuBreak() {
             {phase === "done" ? "Start again" : "Start"}
           </button>
         </div>
+        </div>
         <p className="engrave text-center text-[11px]">
-          Click the road to set the brake point: <b>{startM} m</b> from the start
+          Click or tap the road to set the brake point: <b>{startM} m</b> from the start
         </p>
         {phase === "done" && (
           <section
