@@ -302,6 +302,15 @@ body {
   color: #8a929b;
 }
 /* Compare mode: a two-column table of selects, left lane | right lane */
+.zoomkey {
+  min-width: 40px;
+  padding: 12px 8px 8px;
+  font-size: 14px;
+}
+.zoomval {
+  min-width: 58px;
+  font-size: 12px;
+}
 .road-drop {
   padding: 7px 8px;
   border-radius: 6px;

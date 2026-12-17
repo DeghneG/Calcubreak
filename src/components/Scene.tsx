@@ -1,5 +1,6 @@
 "use client";
 
+import MudSplash from "./MudSplash";
 import { Concrete } from "./concrete";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Html, PerformanceMonitor } from "@react-three/drei";
@@ -7,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Vehicle } from "./Vehicles";
 import Scenery from "./Scenery";
+import Studio, { STUDIO_BG, StudioFloor } from "./Studio";
 import Sky, { SUN_DIR } from "./Sky";
 import {
   SURFACES,
@@ -26,7 +28,10 @@ export type Pov = "chase" | "side" | "front" | "top" | "driver";
 
 export type Phase = "idle" | "approach" | "reacting" | "braking" | "done";
 
+export type MapId = "road" | "studio";
+
 export type SceneProps = {
+  map?: MapId; // Map 1 is the country road, Map 2 is a photo studio
   vehicle: VehicleId;
   condition: ConditionId; // age and wear: tyres, brakes and paint
   surface: SurfaceId;
@@ -46,6 +51,7 @@ export type SceneProps = {
   slowMo: boolean;
   closeUp: boolean;
   pov: Pov;
+  zoom?: number; // 1 = normal; above 1 moves the camera in, below 1 moves it out
   speedoRef?: React.RefObject<HTMLElement | null>; // live speed readout for the driver HUD
   gapHudRef?: React.RefObject<HTMLElement | null>; // live gap readout for the driver HUD
   runId: number; // 0 = idle, increments on every Start press
@@ -304,7 +310,7 @@ function agedPaint(hex: string, condition: ConditionId): string {
 const RESULT_DELAY_S = 1; // pause between the vehicle stopping or crashing and the result appearing
 
 function World(props: SceneProps) {
-  const { vehicle, condition, surface, compareSurface, compareCondition,  speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, condition, surface, compareSurface, compareCondition,  speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, zoom = 1, speedoRef, gapHudRef, runId, onPhase } = props;
 
   // Compare mode splits the scene down the centre line: a second road on the left, your road on the right.
   const split = showGhost && compareSurface !== surface; // two different road surfaces
@@ -312,8 +318,9 @@ function World(props: SceneProps) {
   const mainZ = twoLanes ? LANE_Z : -LANE_Z;
   const ghostZ = -mainZ;
   // A wet road comes with rain and an overcast sky; dry and muddy roads sit under sun.
-  const rightRain = surface === "wet";
-  const leftRain = split && compareSurface === "wet";
+  const studio = props.map === "studio"; // indoors: no weather, no scenery
+  const rightRain = !studio && surface === "wet";
+  const leftRain = !studio && split && compareSurface === "wet";
   const lookWet = rightRain && !split; // overall lighting; in compare mode it stays sunny
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
@@ -350,6 +357,10 @@ function World(props: SceneProps) {
   const skidL = useRef<THREE.Mesh>(null);
   const skidR = useRef<THREE.Mesh>(null);
   const look = useRef(new THREE.Vector3(25, 0.6, 0));
+  // The road, ground, scenery and vehicles sit in one group that tilts with the road slope.
+  // The sky and rain stay level, so the road visibly climbs or drops against the horizon.
+  const tilt = useRef<THREE.Group>(null);
+  const slope = Math.atan(gradePct / 100);
   const mainDist = useRef(0);
   const ghostDist = useRef(0);
   const mainBrake = useRef(false);
@@ -370,6 +381,7 @@ function World(props: SceneProps) {
   }, [runId]);
 
   useFrame((state, delta) => {
+    if (tilt.current) tilt.current.rotation.z += (slope - tilt.current.rotation.z) * (1 - Math.exp(-6 * delta));
     if (runId > 0 && !done.current) {
       t.current += delta * (slowMo ? 0.35 : 1);
       if (t.current > tEnd) done.current = true;
@@ -475,10 +487,11 @@ function World(props: SceneProps) {
         want.z += (Math.random() - 0.5) * 0.35 * shake;
       }
     }
-    cam.up.copy(up);
+    const tq = tilt.current?.quaternion;
+    cam.up.copy(up); // stays level, so the horizon stays level while the road tilts
     const driving = pov === "driver";
     const persp = cam as THREE.PerspectiveCamera;
-    const fov = driving ? 80 : 55;
+    const fov = (driving ? 80 : 55) / (driving ? Math.sqrt(zoom) : 1);
     if (persp.fov !== fov) {
       persp.fov = fov;
       persp.updateProjectionMatrix();
@@ -490,6 +503,20 @@ function World(props: SceneProps) {
       const dist = Math.min(g * 0.8 + 5, 45) * back;
       want = new THREE.Vector3(cx, 2.2 + g * 0.08, dist);
       target = new THREE.Vector3(cx, 0.5, mainZ);
+    }
+    // zoom: dolly towards or away from what the camera is looking at (the driver view narrows its lens instead)
+    if (!driving) {
+      // the chase camera zooms on the vehicle itself, the other views on whatever they look at
+      const pivot = pov === "chase" && !focusGap ? new THREE.Vector3(pm, 0.8, mainZ) : target;
+      want = pivot.clone().add(want.clone().sub(pivot).divideScalar(zoom));
+    }
+    // the views above are worked out on the road, so carry them up (or down) the slope
+    if (tq) {
+      // The chase camera only partly follows the slope, so the road is seen climbing or dropping ahead.
+      const lookQ = pov === "chase" && !focusGap ? new THREE.Quaternion().slerp(tq, 0.35) : tq;
+      const aim = target.clone().sub(want).applyQuaternion(lookQ);
+      want.applyQuaternion(tq);
+      target = want.clone().add(aim);
     }
     // Driver view is locked to the seat; the other views ease into place.
     const k = driving ? 1 : 1 - Math.exp(-3 * delta);
@@ -512,20 +539,32 @@ function World(props: SceneProps) {
 
   return (
     <>
-      <color attach="background" args={["#bcd9ee"]} />
-      <fog attach="fog" args={["#aecbe0", 80, 300]} />
-      <Sky wet={lookWet} split={split && leftRain !== rightRain} flip={leftRain} />
-      <hemisphereLight args={["#cfe4ff", "#2a3a2a", lookWet ? 1.0 : 1.2]} />
-      <directionalLight
-        position={[SUN_DIR.x * 60, SUN_DIR.y * 60, SUN_DIR.z * 60]}
-        color={lookWet ? "#cfd6dc" : "#fff1d6"}
-        intensity={lookWet ? 0.9 : 2.2}
-      />
-      <directionalLight position={[-12, 10, 22]} intensity={0.9} />
+      {studio ? (
+        <>
+          <color attach="background" args={[STUDIO_BG]} />
+          <fog attach="fog" args={[STUDIO_BG, 60, 260]} />
+          <Studio />
+        </>
+      ) : (
+        <>
+          <color attach="background" args={["#bcd9ee"]} />
+          <fog attach="fog" args={["#aecbe0", 80, 300]} />
+          <Sky wet={lookWet} split={split && leftRain !== rightRain} flip={leftRain} />
+          <hemisphereLight args={["#cfe4ff", "#2a3a2a", lookWet ? 1.0 : 1.2]} />
+          <directionalLight
+            position={[SUN_DIR.x * 60, SUN_DIR.y * 60, SUN_DIR.z * 60]}
+            color={lookWet ? "#cfd6dc" : "#fff1d6"}
+            intensity={lookWet ? 0.9 : 2.2}
+          />
+          <directionalLight position={[-12, 10, 22]} intensity={0.9} />
+        </>
+      )}
 
-      <Road surface={surface} leftSurface={compareSurface} split={split} />
-      <Scenery hideNearRight={pov === "side"} wet={lookWet} />
       {(rightRain || leftRain) && <Rain side={!split ? "both" : leftRain && rightRain ? "both" : leftRain ? "left" : "right"} />}
+      <group ref={tilt} rotation={[0, 0, slope]}>
+      {studio && <StudioFloor />}
+      <Road surface={surface} leftSurface={compareSurface} split={split} />
+      {!studio && <Scenery hideNearRight={pov === "side"} wet={lookWet} />}
       <Barrier x={obstacle} />
       <StartMarker startM={startM} maxM={Math.min(MAX_START, obstacle - 5)} runId={runId} onPick={onPickStart} />
 
@@ -562,12 +601,17 @@ function World(props: SceneProps) {
       <group ref={mainRef} position={[0, 0, mainZ]}>
         <Vehicle type={vehicle} color={paint} rig={mainRig} passengers={passengers} />
       </group>
+      <MudSplash type={vehicle} distRef={mainDist} z={mainZ} active={surface === "muddy"} />
 
       {twoLanes && (
         <group ref={ghostRef} position={[0, 0, ghostZ]}>
           <Vehicle type={vehicle} color={ghostPaint} rig={ghostRig} passengers={passengers} />
         </group>
       )}
+      {twoLanes && (
+        <MudSplash type={vehicle} distRef={ghostDist} z={ghostZ} active={compareSurface === "muddy"} />
+      )}
+      </group>
     </>
   );
 }

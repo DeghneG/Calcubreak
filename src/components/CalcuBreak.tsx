@@ -865,6 +865,7 @@ export default function CalcuBreak() {
   const [startM, setStartM] = useState(20);
   const [showGhost, setShowGhost] = useState(false);
   const [map, setMap] = useState<MapId>("road");
+  const [zoomPct, setZoomPct] = useState(100);
   const [slowMo, setSlowMo] = useState(false);
   const [closeUp, setCloseUp] = useState(true);
   const [chosenPov, setPov] = useState<Pov>("chase");
@@ -998,6 +999,17 @@ export default function CalcuBreak() {
   return (
     <main className="grid h-dvh grid-rows-[48dvh_1fr] lg:grid-cols-[1fr_440px] lg:grid-rows-1">
       <section className="relative min-h-0" data-tour="scene">
+        <div className="camera-dock absolute right-3 top-3 z-20 max-sm:right-2 max-sm:top-[7.25rem] max-sm:scale-90 max-sm:origin-top-right" role="group" aria-label="Zoom">
+          <button type="button" className="camkey zoomkey" aria-label="Zoom out" disabled={zoomPct <= 50} onClick={() => setZoomPct((z) => Math.max(50, z - 25))}>
+            −
+          </button>
+          <button type="button" className="camkey zoomkey zoomval" aria-label="Reset zoom to 100%" title="Reset zoom" onClick={() => setZoomPct(100)}>
+            {zoomPct}%
+          </button>
+          <button type="button" className="camkey zoomkey" aria-label="Zoom in" disabled={zoomPct >= 300} onClick={() => setZoomPct((z) => Math.min(300, z + 25))}>
+            +
+          </button>
+        </div>
         <nav
           aria-label="Camera view"
           data-tour="camera"
@@ -1065,6 +1077,7 @@ export default function CalcuBreak() {
         </div>
         <Scene
           map={map}
+          zoom={zoomPct / 100}
           vehicle={vehicle}
           condition={condition}
           surface={surface}
@@ -1193,7 +1206,7 @@ export default function CalcuBreak() {
           <button
             type="button"
             onClick={() => setRunId(0)}
-            className="engrave w-full rounded-md border border-white/10 py-2 transition hover:border-white/40 hover:text-white"
+            className="w-full rounded-md border border-amber-300/60 bg-amber-300/10 py-2.5 text-sm font-bold uppercase tracking-[0.25em] text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-amber-300/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 active:translate-y-px"
           >
             Reset
           </button>
@@ -1266,7 +1279,7 @@ export default function CalcuBreak() {
         </Module>
 
         <Module title="1 · Vehicle" tour="setup">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {VEHICLE_CATEGORIES.map((c) => (
               <PushButton
                 key={c.id}
