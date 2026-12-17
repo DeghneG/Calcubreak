@@ -299,7 +299,7 @@ const LIMB_DIRS = [0, 2.1, 4.2];
 
 // `cards` = leaves per clump: dense near the road, fewer on the distant trees to keep the frame rate.
 function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: number; sign: -1 | 1; zMin: number; zMax: number }) {
-  const CARDS = zMax <= 42 ? 150 : 40;
+  const CARDS = zMax <= 42 ? 200 : 60;
   const trunk = useMemo<Place>(
     () => (i, o, c) => {
       const t = treeSpot(i, seed, sign, zMin, zMax);
@@ -385,7 +385,7 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       o.position.set(d.x + dir.x * rad, d.y + dir.y * rad * 0.85, d.z + dir.z * rad);
       o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
       o.rotateZ(rnd(i, 52) * Math.PI * 2);
-      const w = d.sc * (0.42 + rnd(i, 53) * 0.25) * (CARDS < 100 ? 1.5 : 1);
+      const w = d.sc * (0.22 + rnd(i, 53) * 0.12) * (CARDS < 100 ? 1.7 : 1);
       o.scale.set(w, w, w);
       const lift = 0.9 + rnd(i, 54) * 0.35 + (y > 0.4 ? 0.12 : 0);
       c.setHSL(d.hue + (rnd(i, 55) - 0.5) * 0.04, d.sat, Math.min(0.62, d.light * lift));

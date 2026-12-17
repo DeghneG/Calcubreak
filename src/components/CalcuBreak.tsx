@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   SURFACES,
   AVG_PERSON_KG,
@@ -10,7 +10,8 @@ import {
   vehiclesIn,
   impactSpeedKmh,
   kineticEnergyKJ,
-  loadFactor,
+  brakeForceN,
+  BRAKE_RAMP_S,
   maxReactionS,
   maxSafeSpeedKmh,
   passengersFor,
@@ -51,7 +52,12 @@ const STATUS: Record<Phase, string> = {
   done: "Stopped",
 };
 
-const TOUR: { title: string; body: React.ReactNode }[] = [
+// Each step can spotlight part of the page: `target` is a data-tour id (several elements may share
+// one and are outlined together), `area` is a fraction box [x, y, w, h] of the 3D view (used for the
+// road, which is not a DOM element).
+type TourStep = { title: string; body: React.ReactNode; target?: string; area?: [number, number, number, number] };
+
+const TOUR: TourStep[] = [
   {
     title: "What is CalcuBreak?",
     body: (
@@ -64,46 +70,71 @@ const TOUR: { title: string; body: React.ReactNode }[] = [
           Stopping is <b>two</b> distances added together: the <b>reaction distance</b> (you have seen the hazard but
           your foot has not reached the brake yet) and the <b>braking distance</b> (the tyres slowing the vehicle).
         </p>
+        <p className="mt-2 text-white/60">This short tour highlights each part of the screen. Use Next to step through.</p>
       </>
     ),
   },
   {
-    title: "1 · Set up the scenario",
+    title: "1 · Choose a vehicle and road",
+    target: "setup",
     body: (
       <p>
-        On the right console, choose a <b>vehicle</b> and a <b>road surface</b>, then set the <b>speed</b>,{" "}
-        <b>reaction time</b> and <b>load</b>. Heavier loads and wet or muddy roads mean less grip, so the vehicle needs
-        more road to stop. Use <b>Obstacle position</b> to place the red barrier.
+        Pick a <b>vehicle</b> and a <b>road surface</b>, then set the <b>speed</b>, <b>reaction time</b> and{" "}
+        <b>load</b> below them. Heavier loads and wet or muddy roads mean less grip, so the vehicle needs more road
+        to stop. <b>Obstacle position</b> places the red barrier.
       </p>
     ),
   },
   {
     title: "2 · Pick the brake point",
+    target: "road",
+    area: [0.08, 0.5, 0.84, 0.46],
     body: (
       <p>
-        <b>Click on the road</b> where the driver first reacts and brakes. A yellow line shows the spot. The vehicle
-        cruises up to it at constant speed. The obstacle never moves, so the closer you set the brake point, the
-        smaller the gap you have to stop in.
+        <b>Click on the road</b> where the driver first reacts and brakes. A yellow line shows the spot, and the hint
+        under the Start button tells you how far it is from the start. The obstacle never moves, so the closer you set
+        the brake point, the smaller the gap you have to stop in.
       </p>
     ),
   },
   {
     title: "3 · Press START",
+    target: "start",
     body: (
       <p>
-        Watch the run: <b>reacting</b> (still at full speed), then <b>braking</b> (brake lights and skid marks). The
-        green bar is the live gap to the obstacle. Switch camera views, including the driver&rsquo;s seat, to see it from
-        different angles.
+        The vehicle cruises up to the brake point at constant speed, then the run begins. You can press it again after
+        the vehicle has stopped.
       </p>
     ),
   },
   {
-    title: "4 · Read the result",
+    title: "4 · Watch the phases",
+    target: "status",
     body: (
       <p>
-        You either stop short or crash, and the console tells you the impact speed and how many metres you had to
-        spare. Turn on <b>Compare with dry road</b> to see a faded copy braking on dry asphalt and how much extra
-        distance the wet costs.
+        These lights follow the run: <b>reacting</b> (still at full speed), then <b>braking</b> (brake lights and skid
+        marks), then <b>stopped</b> or <b>crash</b>. The green bar in the 3D view is the live gap to the obstacle.
+      </p>
+    ),
+  },
+  {
+    title: "5 · Read the result",
+    target: "result",
+    body: (
+      <p>
+        The bar splits the stopping distance into <b>reaction</b> and <b>braking</b>. The white marker is the obstacle:
+        if the bar passes it you crash, and the console tells you the impact speed. Otherwise it shows how many metres
+        you had to spare.
+      </p>
+    ),
+  },
+  {
+    title: "6 · Change the view",
+    target: "view",
+    body: (
+      <p>
+        Switch <b>camera views</b>, including the driver&rsquo;s seat. Turn on <b>Compare with dry road</b> to see a
+        faded copy braking on dry asphalt and how much extra distance the wet costs.
       </p>
     ),
   },
@@ -112,14 +143,95 @@ const TOUR: { title: string; body: React.ReactNode }[] = [
 function Tour({ step, setStep, onClose }: { step: number; setStep: (n: number) => void; onClose: () => void }) {
   const last = step === TOUR.length - 1;
   const t = TOUR[step];
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [card, setCard] = useState<{ left: number; top: number } | null>(null);
+
+  // Find the target's rectangle (union of every element carrying the id), scrolling it into view first.
+  useLayoutEffect(() => {
+    const measure = () => {
+      let r: { x: number; y: number; w: number; h: number } | null = null;
+      if (t.area) {
+        const sc = document.querySelector('[data-tour~="scene"]');
+        if (sc) {
+          const b = sc.getBoundingClientRect();
+          r = { x: b.left + b.width * t.area[0], y: b.top + b.height * t.area[1], w: b.width * t.area[2], h: b.height * t.area[3] };
+        }
+      } else if (t.target) {
+        const els = Array.from(document.querySelectorAll(`[data-tour~="${t.target}"]`));
+        if (els.length) {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const el of els) {
+            const b = el.getBoundingClientRect();
+            x0 = Math.min(x0, b.left);
+            y0 = Math.min(y0, b.top);
+            x1 = Math.max(x1, b.right);
+            y1 = Math.max(y1, b.bottom);
+          }
+          r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        }
+      }
+      setBox(r);
+    };
+    if (t.target && !t.area) {
+      const first = document.querySelector(`[data-tour~="${t.target}"]`);
+      first?.scrollIntoView({ block: "nearest" });
+    }
+    measure();
+    const id = window.setTimeout(measure, 120); // after any scroll settles
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener("resize", measure);
+    };
+  }, [t]);
+
+  // Put the card beside the highlighted area: left of it, else right, below or above.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cw = el.offsetWidth;
+    const ch = el.offsetHeight;
+    const m = 16;
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    if (!box) {
+      setCard({ left: (vw - cw) / 2, top: (vh - ch) / 2 });
+      return;
+    }
+    const cy = clamp(box.y + box.h / 2 - ch / 2, m, vh - ch - m);
+    const cx = clamp(box.x + box.w / 2 - cw / 2, m, vw - cw - m);
+    if (box.x - cw - 2 * m >= 0) setCard({ left: box.x - cw - m * 1.5, top: cy });
+    else if (box.x + box.w + cw + 2 * m <= vw) setCard({ left: box.x + box.w + m * 1.5, top: cy });
+    else if (box.y + box.h + ch + 2 * m <= vh) setCard({ left: cx, top: box.y + box.h + m * 1.5 });
+    else if (box.y - ch - 2 * m >= 0) setCard({ left: cx, top: box.y - ch - m * 1.5 });
+    else setCard({ left: (vw - cw) / 2, top: m });
+  }, [box, step]);
+
+  const pad = 6;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="How CalcuBreak works"
-    >
-      <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#12161a] p-5 text-sm leading-relaxed text-white/85 shadow-2xl">
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="How CalcuBreak works">
+      {/* click-blocker; when there is no target it also dims the page */}
+      <div className={`absolute inset-0 ${box ? "" : "bg-black/60"}`} />
+      {box && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute rounded-lg ring-2 ring-[#ffc21a] transition-all duration-300"
+          style={{
+            left: box.x - pad,
+            top: box.y - pad,
+            width: box.w + pad * 2,
+            height: box.h + pad * 2,
+            boxShadow: "0 0 0 9999px rgba(0,0,0,0.62), 0 0 22px 4px rgba(255,194,26,0.45)",
+          }}
+        />
+      )}
+      <div
+        ref={cardRef}
+        className="absolute w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-white/15 bg-[#12161a] p-5 text-sm leading-relaxed text-white/85 shadow-2xl transition-all duration-300"
+        style={card ? { left: card.left, top: card.top } : { left: 16, top: 16, visibility: "hidden" }}
+      >
         <div className="mb-3 flex items-center justify-between">
           <span className="text-[11px] tracking-widest text-white/50">
             STEP {step + 1} OF {TOUR.length}
@@ -167,13 +279,15 @@ function Module({
   title,
   children,
   className = "",
+  tour,
 }: {
   title?: string;
   children: React.ReactNode;
   className?: string;
+  tour?: string;
 }) {
   return (
-    <section className={`module ${className}`}>
+    <section className={`module ${className}`} data-tour={tour}>
       <span className="screw left-1.5 top-1.5" aria-hidden />
       <span className="screw right-1.5 top-1.5" aria-hidden />
       <span className="screw bottom-1.5 left-1.5" aria-hidden />
@@ -676,6 +790,7 @@ export default function CalcuBreak() {
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const [wipers, setWipers] = useState(false);
   const [reactionS, setReactionS] = useState(1.5);
+  const [pedalPct, setPedalPct] = useState(100);
   const [obstacleAt, setObstacleAt] = useState(60); // fixed spot on the road, metres from the start line
   const [startM, setStartM] = useState(20);
   const [showGhost, setShowGhost] = useState(true);
@@ -734,8 +849,17 @@ export default function CalcuBreak() {
   const people = passengersFor(payload);
   const massKg = spec.massKg + payload;
   const baseMu = SURFACES[surface].mu;
-  const mu = baseMu * loadFactor(massKg); // load-sensitive tire grip
-  const input = { speedKmh, mu, reactionS };
+  const mu = baseMu;
+  // Deceleration is the weaker of tyre grip (mu*g) and the brakes (pedal * force / total mass).
+  const input = {
+    speedKmh,
+    mu,
+    reactionS,
+    pedal: pedalPct / 100,
+    massKg,
+    brakeForceN: brakeForceN(vehicle),
+    rampS: BRAKE_RAMP_S,
+  };
   const d = stoppingDistances(input);
   const obstacleM = Math.max(obstacleAt - startM, 1); // gap from the brake point to the obstacle
   const impact = impactSpeedKmh(input, obstacleM);
@@ -749,17 +873,24 @@ export default function CalcuBreak() {
   const hints: string[] = [];
   if (phase === "done") {
     const crashed = impact > 0;
-    const vMax = Math.floor(maxSafeSpeedKmh(mu, reactionS, obstacleM));
-    const tMax = maxReactionS(speedKmh, mu, obstacleM);
+    const vMax = Math.floor(maxSafeSpeedKmh(input, obstacleM));
+    const tMax = maxReactionS(input, obstacleM);
     if (crashed) {
       if (vMax >= 5) hints.push(`Slow down to ${vMax} km/h or less (you were doing ${speedKmh}).`);
       else hints.push("The gap is too short for any normal speed. The obstacle is simply too close to this brake point.");
       if (tMax < 0) hints.push(`Even instant braking would not do it: braking alone needs ${d.brakingM.toFixed(1)} m and the gap is ${obstacleM.toFixed(0)} m.`);
       else if (tMax >= 0.2) hints.push(`React within ${tMax.toFixed(1)} s (yours was ${reactionS.toFixed(1)} s).`);
+      if (d.limit === "brakes") {
+        const full = stoppingDistances({ ...input, pedal: 1 });
+        if (full.totalM < d.totalM)
+          hints.push(
+            `Press the pedal harder: you used ${pedalPct}%. At full pedal the tyres are the limit and you would need ${full.totalM.toFixed(1)} m instead of ${d.totalM.toFixed(1)} m${full.totalM <= obstacleM ? ", enough to stop in time" : ""}.`,
+          );
+      }
       const latest = Math.floor(obstacleAt - d.totalM);
       if (latest >= 0 && latest < startM) hints.push(`Start braking by ${latest} m from the start line (you braked at ${startM} m).`);
       if (surface !== "dry") {
-        const dry = stoppingDistances({ speedKmh, mu: SURFACES.dry.mu * loadFactor(massKg), reactionS });
+        const dry = stoppingDistances({ ...input, mu: SURFACES.dry.mu });
         if (dry.totalM <= obstacleM) hints.push(`On a dry road you would have stopped ${(obstacleM - dry.totalM).toFixed(1)} m short.`);
       }
     } else {
@@ -773,7 +904,7 @@ export default function CalcuBreak() {
 
   return (
     <main className="grid h-dvh grid-rows-[48dvh_1fr] lg:grid-cols-[1fr_440px] lg:grid-rows-1">
-      <section className="relative min-h-0">
+      <section className="relative min-h-0" data-tour="scene">
         <Scene
           vehicle={vehicle}
           surface={surface}
@@ -781,6 +912,7 @@ export default function CalcuBreak() {
           massKg={massKg}
           passengers={isJeep ? people : 0}
           reactionS={reactionS}
+          pedal={pedalPct / 100}
           obstacleM={obstacleAt}
           startM={startM}
           onPickStart={(m) => {
@@ -843,7 +975,7 @@ export default function CalcuBreak() {
       {tour !== null && <Tour step={tour} setStep={setTour} onClose={closeTour} />}
       <aside className="console min-h-0 space-y-4 overflow-y-auto border-l border-black p-4">
         {/* Annunciator strip */}
-        <div className="grid grid-cols-4 gap-2" role="status" aria-label={STATUS[phase]}>
+        <div className="grid grid-cols-4 gap-2" data-tour="status" role="status" aria-label={STATUS[phase]}>
           <div className="annun" data-on={phase === "idle" || phase === "approach"} data-tone="green">READY</div>
           <div className="annun" data-on={phase === "reacting"} data-tone="amber">REACTING</div>
           <div className="annun" data-on={phase === "braking"} data-tone="red">BRAKING</div>
@@ -853,7 +985,7 @@ export default function CalcuBreak() {
         </div>
 
         {/* Start */}
-        <div className="brake-frame">
+        <div className="brake-frame" data-tour="start">
           <button
             type="button"
             disabled={running}
@@ -883,6 +1015,10 @@ export default function CalcuBreak() {
               <dd className="text-right font-semibold">{d.totalM.toFixed(1)} m</dd>
               <dt className="text-white/60">Gap available</dt>
               <dd className="text-right font-semibold">{obstacleM.toFixed(1)} m</dd>
+              <dt className="text-white/60">Deceleration</dt>
+              <dd className="text-right font-semibold">
+                {d.decelMs2.toFixed(2)} m/s² ({d.limit === "grip" ? "grip" : "brake"}-limited)
+              </dd>
               <dt className="text-white/60">Braking time</dt>
               <dd className="text-right font-semibold">{d.brakingS.toFixed(1)} s</dd>
               <dt className="text-white/60">{impact > 0 ? "Impact energy" : "Energy absorbed"}</dt>
@@ -909,7 +1045,7 @@ export default function CalcuBreak() {
         )}
 
         {/* Result */}
-        <Module title="Result: stopping distance">
+        <Module title="Result: stopping distance" tour="result">
           <div className="glass p-3">
             <div className="relative h-6 overflow-hidden rounded-sm bg-black/60 ring-1 ring-white/10">
               <div className="absolute inset-y-0 left-0 bg-[#ffb12b]/90" style={{ width: pct(d.reactionM) }} />
@@ -950,7 +1086,7 @@ export default function CalcuBreak() {
           </p>
         </Module>
 
-        <Module title="1 · Vehicle">
+        <Module title="1 · Vehicle" tour="setup">
           <div className="grid grid-cols-4 gap-2">
             {VEHICLE_CATEGORIES.map((c) => (
               <PushButton
@@ -978,7 +1114,7 @@ export default function CalcuBreak() {
           </label>
         </Module>
 
-        <Module title="2 · Road surface">
+        <Module title="2 · Road surface" tour="setup">
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
               <PushButton key={id} active={surface === id} onClick={() => edit(setSurface)(id)}>
@@ -989,7 +1125,7 @@ export default function CalcuBreak() {
         </Module>
 
         {/* Settings */}
-        <Module title="3 · Driving and load">
+        <Module title="3 · Driving and load" tour="setup">
           <div className="space-y-3">
             <Fader label="Speed" value={speedKmh} unit="km/h" min={10} max={120} step={5} onChange={edit(setSpeedKmh)} />
             <div>
@@ -1001,6 +1137,14 @@ export default function CalcuBreak() {
                   </PushButton>
                 ))}
               </div>
+            </div>
+            <div>
+              <Fader label="Brake pedal pressure" value={pedalPct} unit="%" min={10} max={100} step={5} onChange={edit(setPedalPct)} />
+              <p className="engrave mt-1 text-center text-[11px]">
+                {d.limit === "grip"
+                  ? "Tyre grip is the limit: pressing harder will not stop you sooner"
+                  : "Brake force is the limit: more pedal or less load stops you sooner"}
+              </p>
             </div>
             <div>
               <Fader
@@ -1045,7 +1189,7 @@ export default function CalcuBreak() {
           </div>
         </Module>
 
-        <Module title="Camera view">
+        <Module title="Camera view" tour="view">
           <div className="grid grid-cols-5 gap-2">
             {POVS.map((v) => (
               <PushButton key={v.id} active={pov === v.id} onClick={() => setPov(v.id)}>
@@ -1056,7 +1200,7 @@ export default function CalcuBreak() {
         </Module>
 
         {/* Options */}
-        <Module title="Options">
+        <Module title="Options" tour="view">
           <div className="grid grid-cols-4 gap-2">
             <Toggle hint="Shows a faded copy of your vehicle braking on dry asphalt at the same speed, so you can see how much farther the wet or muddy road costs you." label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle hint="Plays the run at about a third of real speed so you can watch the reaction and braking phases." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
@@ -1068,20 +1212,21 @@ export default function CalcuBreak() {
         <details className="module text-sm text-white/70">
           <summary className="engrave cursor-pointer !text-white/80">How the numbers work</summary>
           <div className="mt-3 space-y-2">
-            <p className="digits text-[13px] text-white">braking = v² / (2 · μ · g)</p>
-            <p className="digits text-[13px] text-white">reaction = v · t</p>
+            <p className="digits text-[13px] text-white">a = min( μ·g , pedal · F_brake / m )</p>
+            <p className="digits text-[13px] text-white">stop = v·t_react + ramp + v₁² / (2a)</p>
             <p>
               v is speed in m/s, μ is tire-road friction ({SURFACES[surface].label.toLowerCase()}: μ ={" "}
-              {baseMu}), g = 9.81 m/s². Double your speed and braking distance
-              becomes 4 times longer.</p>
+              {baseMu}), g = 9.81 m/s². After your reaction time the brakes build up over{" "}
+              {BRAKE_RAMP_S} s (deceleration ramps from 0 to a), then hold steady until you stop.
+              Double your speed and braking distance becomes about 4 times longer.
+            </p>
             <p className="digits text-[13px] text-white">energy = ½ · m · v²</p>
             <p>
-              Mass cancels out of the braking formula: a heavier vehicle gets proportionally more
-              grip, so on its own it does not stop in a shorter or longer distance. What weight
-              changes is the energy the brakes must absorb, and how hard a crash hits (double the
-              mass, double the energy). We also apply a small load penalty to tire grip
-              (μ × (m / 1500 kg)^−0.1, currently ×{loadFactor(massKg).toFixed(3)}), which is an
-              approximation.
+              Tyre grip scales with weight, so mass cancels out when the tyres are the limit (full
+              pedal). At a lighter pedal the brakes are the limit, and then extra passengers and
+              baggage do lengthen the stop. Weight always raises the energy the brakes must absorb
+              and how hard a crash hits. Full brake force is sized per vehicle to just lock the
+              tyres on dry road at full load (an assumption, not a measured spec).
             </p>
             <p className="text-white/50">
               Educational estimate, not a safety guarantee. Friction values are typical textbook

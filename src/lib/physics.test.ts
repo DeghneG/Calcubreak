@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   AVG_PERSON_KG,
-  REF_MASS_KG,
   impactSpeedKmh,
   kineticEnergyKJ,
-  loadFactor,
   maxReactionS,
   maxSafeSpeedKmh,
   passengersFor,
@@ -110,13 +108,6 @@ describe("mass effects", () => {
     expect(kineticEnergyKJ(3000, 60)).toBeCloseTo(2 * kineticEnergyKJ(1500, 60), 5);
     expect(kineticEnergyKJ(1500, 120)).toBeCloseTo(4 * kineticEnergyKJ(1500, 60), 5);
   });
-
-  it("load factor is 1 at the reference mass and shrinks as load grows", () => {
-    expect(loadFactor(REF_MASS_KG)).toBeCloseTo(1, 10);
-    expect(loadFactor(3000)).toBeLessThan(1);
-    expect(loadFactor(3000)).toBeCloseTo(0.933, 3); // 2^-0.1
-    expect(loadFactor(750)).toBeGreaterThan(1);
-  });
 });
 
 describe("passengers", () => {
@@ -127,20 +118,83 @@ describe("passengers", () => {
   });
 });
 
+describe("pedal strength and brake build-up", () => {
+  const car = (mass: number, pedal: number, mu = 0.7, rampS = 0) => ({
+    speedKmh: 60,
+    mu,
+    reactionS: 1.5,
+    pedal,
+    massKg: mass,
+    brakeForceN: 12000,
+    rampS,
+  });
+
+  it("light pedal: extra load makes a big difference (34.7 vs 44.6 m)", () => {
+    expect(stoppingDistances(car(1200, 0.4)).brakingM).toBeCloseTo(34.7, 1);
+    expect(stoppingDistances(car(1540, 0.4)).brakingM).toBeCloseTo(44.6, 1);
+  });
+
+  it("full pedal is grip-limited, so weight stops mattering", () => {
+    const a = stoppingDistances(car(1200, 1));
+    const b = stoppingDistances(car(1540, 1));
+    expect(a.limit).toBe("grip");
+    expect(a.brakingM).toBeCloseTo(20.2, 1);
+    expect(b.brakingM).toBeCloseTo(a.brakingM, 6);
+  });
+
+  it("wet road hides the weight effect until the pedal is very light", () => {
+    expect(stoppingDistances(car(1540, 0.6, 0.4)).brakingM).toBeCloseTo(35.4, 1);
+  });
+
+  it("a 0.2 s build-up adds distance and time (1540 kg, full pedal, dry)", () => {
+    const d = stoppingDistances(car(1540, 1, 0.7, 0.2));
+    expect(d.reactionM).toBeCloseTo(25, 5);
+    expect(d.brakingM).toBeCloseTo(21.9, 1);
+    expect(d.totalM).toBeCloseTo(46.9, 1);
+    expect(d.brakingS).toBeCloseTo(2.53, 2);
+  });
+
+  it("position ends at the stopping distance and never goes backwards", () => {
+    const i = car(1540, 1, 0.7, 0.2);
+    const d = stoppingDistances(i);
+    expect(positionAt(i, 20)).toBeCloseTo(d.totalM, 6);
+    let prev = 0;
+    for (let t = 0; t < 6; t += 0.05) {
+      const p = positionAt(i, t);
+      expect(p).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = p;
+    }
+  });
+
+  it("copes with stopping inside the ramp (very low speed)", () => {
+    const i = { ...car(1540, 1, 0.7, 0.2), speedKmh: 1 };
+    const d = stoppingDistances(i);
+    expect(d.brakingM).toBeGreaterThan(0);
+    expect(speedAtKmh(i, 1.5 + d.brakingS + 1)).toBe(0);
+  });
+
+  it("impact speed is consistent with the stopping distance", () => {
+    const i = car(1540, 1, 0.7, 0.2);
+    const d = stoppingDistances(i);
+    expect(impactSpeedKmh(i, d.totalM + 0.1)).toBe(0);
+    expect(impactSpeedKmh(i, d.totalM - 3)).toBeGreaterThan(0);
+  });
+});
+
 describe("what-would-have-saved-you helpers", () => {
+  const base = { mu: 0.4, reactionS: 1.5 };
   it("the max safe speed stops exactly at the gap", () => {
-    const v = maxSafeSpeedKmh(0.4, 1.5, 40);
-    const d = stoppingDistances({ speedKmh: v, mu: 0.4, reactionS: 1.5 });
-    expect(d.totalM).toBeCloseTo(40, 3);
+    const v = maxSafeSpeedKmh(base, 40);
+    expect(stoppingDistances({ ...base, speedKmh: v }).totalM).toBeCloseTo(40, 3);
   });
 
   it("the max reaction time stops exactly at the gap", () => {
-    const t = maxReactionS(60, 0.7, 40);
-    const d = stoppingDistances({ speedKmh: 60, mu: 0.7, reactionS: t });
-    expect(d.totalM).toBeCloseTo(40, 3);
+    const i = { speedKmh: 60, mu: 0.7, reactionS: 1.5 };
+    const t = maxReactionS(i, 40);
+    expect(stoppingDistances({ ...i, reactionS: t }).totalM).toBeCloseTo(40, 3);
   });
 
   it("is negative when braking alone needs more than the gap", () => {
-    expect(maxReactionS(100, 0.4, 20)).toBeLessThan(0);
+    expect(maxReactionS({ speedKmh: 100, mu: 0.4, reactionS: 1.5 }, 20)).toBeLessThan(0);
   });
 });

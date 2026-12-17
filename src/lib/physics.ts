@@ -69,88 +69,137 @@ export const vehiclesIn = (category: VehicleCategory): VehicleId[] =>
 export const AVG_PERSON_KG = 62;
 export const passengersFor = (payloadKg: number): number => Math.round(payloadKg / AVG_PERSON_KG);
 
-// Mass does not appear in v^2 / (2 * mu * g): tire grip scales with weight, so it cancels.
-// Real tires are slightly load-sensitive though (friction falls a little as load rises),
-// which we model as mu * (m / 1500 kg)^-0.1. This is an approximation, and a small effect.
-export const REF_MASS_KG = 1500;
-export const LOAD_SENSITIVITY = 0.1;
-export function loadFactor(massKg: number): number {
-  return Math.pow(massKg / REF_MASS_KG, -LOAD_SENSITIVITY);
-}
-
 // Kinetic energy in kilojoules: 1/2 m v^2.
 export function kineticEnergyKJ(massKg: number, speedKmh: number): number {
   const v = speedKmh / 3.6;
   return (0.5 * massKg * v * v) / 1000;
 }
 
+// ---- Braking model ----------------------------------------------------------------------
+// Timeline after the hazard appears:
+//   1. reaction time   - still at full speed
+//   2. brake build-up  - deceleration ramps linearly from 0 to `a` over rampS (hydraulics, pad contact)
+//   3. steady braking  - constant deceleration `a` until stopped
+// The steady deceleration is limited by whichever is weaker:
+//   grip:   mu * g                       (tyres; mass cancels out)
+//   brakes: pedal * brakeForceN / mass   (so extra load DOES matter at partial pedal)
+// Mass therefore only changes the stopping distance when the brakes, not the tyres, are the limit.
+
+export const BRAKE_RAMP_S = 0.2; // assumed brake build-up time (typical 0.1 - 0.3 s)
+export const BRAKE_SIZING = 1.2; // brakes are sized to lock the tyres on dry road at full load
+const MU_DRY_DESIGN = 0.7;
+
+// Total braking force at a full pedal (N), sized for the vehicle's rated gross mass.
+export function brakeForceN(id: VehicleId): number {
+  const v = VEHICLES[id];
+  return BRAKE_SIZING * MU_DRY_DESIGN * G * (v.massKg + v.maxPayloadKg);
+}
+
 export type BrakeInput = {
   speedKmh: number;
   mu: number;
   reactionS: number;
+  pedal?: number; // 0..1, default 1 (full pedal)
+  massKg?: number; // total mass; with brakeForceN enables the brake-limited case
+  brakeForceN?: number;
+  rampS?: number; // brake build-up time, default 0 (instant)
 };
 
 export type StoppingDistances = {
   reactionM: number;
   brakingM: number;
   totalM: number;
-  brakingS: number;
+  brakingS: number; // time from first brake contact to standstill, including the build-up
+  decelMs2: number; // steady deceleration
+  limit: "grip" | "brakes";
 };
 
 const toMs = (kmh: number) => kmh / 3.6;
 const toKmh = (ms: number) => ms * 3.6;
 
-export function stoppingDistances({
-  speedKmh,
-  mu,
-  reactionS,
-}: BrakeInput): StoppingDistances {
-  const v = toMs(speedKmh);
-  const decel = mu * G;
-  const reactionM = v * reactionS;
-  const brakingM = (v * v) / (2 * decel);
-  const brakingS = v / decel;
-  return { reactionM, brakingM, totalM: reactionM + brakingM, brakingS };
+export function decelOf(input: BrakeInput): { a: number; limit: "grip" | "brakes" } {
+  const grip = input.mu * G;
+  if (input.massKg && input.brakeForceN) {
+    const brake = (input.pedal ?? 1) * input.brakeForceN / input.massKg;
+    if (brake < grip) return { a: brake, limit: "brakes" };
+  }
+  return { a: grip, limit: "grip" };
+}
+
+// State t seconds after brake contact (t >= 0): distance and speed, clamped at standstill.
+function brakeState(input: BrakeInput, t: number) {
+  const v0 = toMs(input.speedKmh);
+  const { a } = decelOf(input);
+  const tr = input.rampS ?? 0;
+  if (v0 <= 0) return { dist: 0, v: 0, T: 0 };
+  // does it stop inside the ramp? v(t) = v0 - a t^2 / (2 tr)
+  if (tr > 0 && (a * tr) / 2 >= v0) {
+    const T = Math.sqrt((2 * v0 * tr) / a);
+    const c = Math.min(Math.max(t, 0), T);
+    return { dist: v0 * c - (a * c ** 3) / (6 * tr), v: Math.max(v0 - (a * c * c) / (2 * tr), 0), T };
+  }
+  const rampDist = tr > 0 ? v0 * tr - (a * tr * tr) / 6 : 0;
+  const v1 = v0 - (a * tr) / 2;
+  const T = tr + v1 / a;
+  const c = Math.min(Math.max(t, 0), T);
+  if (c < tr) return { dist: v0 * c - (a * c ** 3) / (6 * tr), v: v0 - (a * c * c) / (2 * tr), T };
+  const u = c - tr;
+  return { dist: rampDist + v1 * u - 0.5 * a * u * u, v: Math.max(v1 - a * u, 0), T };
+}
+
+export function stoppingDistances(input: BrakeInput): StoppingDistances {
+  const v = toMs(input.speedKmh);
+  const { a, limit } = decelOf(input);
+  const end = brakeState(input, Infinity);
+  const reactionM = v * input.reactionS;
+  return { reactionM, brakingM: end.dist, totalM: reactionM + end.dist, brakingS: end.T, decelMs2: a, limit };
 }
 
 // Distance travelled (m) t seconds after the hazard appears.
 export function positionAt(input: BrakeInput, t: number): number {
   const v = toMs(input.speedKmh);
-  const decel = input.mu * G;
   if (t <= input.reactionS) return v * Math.max(t, 0);
-  const { brakingS, reactionM } = stoppingDistances(input);
-  const tb = Math.min(t - input.reactionS, brakingS);
-  return reactionM + v * tb - 0.5 * decel * tb * tb;
+  return v * input.reactionS + brakeState(input, t - input.reactionS).dist;
 }
 
 // Speed (km/h) t seconds after the hazard appears (ignores any obstacle).
 export function speedAtKmh(input: BrakeInput, t: number): number {
   if (t <= input.reactionS) return input.speedKmh;
-  const v = toMs(input.speedKmh) - input.mu * G * (t - input.reactionS);
-  return v <= 0 ? 0 : toKmh(v);
+  return toKmh(brakeState(input, t - input.reactionS).v);
 }
 
 // Speed (km/h) at which the vehicle reaches an obstacle `obstacleM` meters
 // ahead of where it was when the hazard appeared. 0 means it stops in time.
 export function impactSpeedKmh(input: BrakeInput, obstacleM: number): number {
-  const v = toMs(input.speedKmh);
-  const { reactionM } = stoppingDistances(input);
+  const { totalM, reactionM, brakingS } = stoppingDistances(input);
+  if (totalM <= obstacleM) return 0;
   if (obstacleM <= reactionM) return input.speedKmh;
-  const vSq = v * v - 2 * input.mu * G * (obstacleM - reactionM);
-  return vSq <= 0 ? 0 : toKmh(Math.sqrt(vSq));
+  let lo = input.reactionS;
+  let hi = input.reactionS + brakingS;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (positionAt(input, mid) < obstacleM) lo = mid;
+    else hi = mid;
+  }
+  return speedAtKmh(input, (lo + hi) / 2);
 }
 
 // Highest speed (km/h) at which the vehicle still stops within `gapM` metres of the hazard.
-export function maxSafeSpeedKmh(mu: number, reactionS: number, gapM: number): number {
-  const a = mu * G;
-  // reaction*v + v^2/(2a) = gap  ->  v = a * (-t + sqrt(t^2 + 2*gap/a))
-  const v = a * (-reactionS + Math.sqrt(reactionS * reactionS + (2 * gapM) / a));
-  return toKmh(Math.max(v, 0));
+export function maxSafeSpeedKmh(base: Omit<BrakeInput, "speedKmh">, gapM: number): number {
+  let lo = 0;
+  let hi = 400;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (stoppingDistances({ ...base, speedKmh: mid }).totalM <= gapM) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
 
 // Longest reaction time (s) that still stops within `gapM` metres at this speed. Negative = even
-// instant braking is not enough.
-export function maxReactionS(speedKmh: number, mu: number, gapM: number): number {
-  const v = toMs(speedKmh);
-  return (gapM - (v * v) / (2 * mu * G)) / v;
+// instant reaction is not enough.
+export function maxReactionS(input: BrakeInput, gapM: number): number {
+  const v = toMs(input.speedKmh);
+  if (v <= 0) return Infinity;
+  return (gapM - stoppingDistances(input).brakingM) / v;
 }

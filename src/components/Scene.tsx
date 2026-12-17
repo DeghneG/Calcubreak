@@ -11,7 +11,8 @@ import Sky, { SUN_DIR } from "./Sky";
 import {
   SURFACES,
   VEHICLES,
-  loadFactor,
+  brakeForceN,
+  BRAKE_RAMP_S,
   positionAt,
   speedAtKmh,
   stoppingDistances,
@@ -31,6 +32,7 @@ export type SceneProps = {
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
   reactionS: number;
+  pedal: number; // brake pedal pressure 0..1
   obstacleM: number; // fixed position of the obstacle, metres from the start line
   startM: number; // where on the road the driver reacts and brakes
   onPickStart: (m: number) => void;
@@ -258,13 +260,13 @@ function StartMarker({ startM, maxM, runId, onPick }: { startM: number; maxM: nu
 }
 
 function World(props: SceneProps) {
-  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, surface, speedKmh, massKg, passengers, reactionS, pedal, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
-  const lf = loadFactor(massKg);
-  const main: BrakeInput = { speedKmh, mu: SURFACES[surface].mu * lf, reactionS };
-  const ghost: BrakeInput = { speedKmh, mu: SURFACES.dry.mu * lf, reactionS };
+  const brake = { speedKmh, reactionS, pedal, massKg, brakeForceN: brakeForceN(vehicle), rampS: BRAKE_RAMP_S };
+  const main: BrakeInput = { ...brake, mu: SURFACES[surface].mu };
+  const ghost: BrakeInput = { ...brake, mu: SURFACES.dry.mu };
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
   const tEnd = lead + reactionS + Math.max(mainStop.brakingS, showGhost ? ghostStop.brakingS : 0) + 0.8;
