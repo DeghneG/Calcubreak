@@ -145,7 +145,7 @@ function getLeafMap() {
   const c = document.createElement("canvas");
   c.width = c.height = S;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#6e7a66";
+  g.fillStyle = "#8a9680";
   g.fillRect(0, 0, S, S);
   const leaf = (x: number, y: number, len: number, ang: number, shade: number) => {
     const w = len * 0.36;
@@ -159,9 +159,9 @@ function getLeafMap() {
       g.bezierCurveTo(-w * 1.05, -len * 0.28, -w * 1.1, len * 0.18, 0, len / 2);
       g.closePath();
     };
-    g.fillStyle = "rgba(0,0,0,0.28)"; // soft shadow on the backdrop
+    g.fillStyle = "rgba(0,0,0,0.16)"; // soft shadow on the backdrop
     g.save();
-    g.translate(3, 4);
+    g.translate(1.5, 2);
     path();
     g.fill();
     g.restore();
@@ -173,7 +173,7 @@ function getLeafMap() {
     g.fillStyle = grad;
     g.fill();
     g.strokeStyle = `hsl(100 20% ${38 * shade}%)`;
-    g.lineWidth = 1.4;
+    g.lineWidth = 1;
     g.stroke();
     g.strokeStyle = `hsl(95 30% ${90 * shade}%)`; // midrib
     g.lineWidth = 2;
@@ -195,20 +195,20 @@ function getLeafMap() {
     }
     g.restore();
   };
-  const N = 26;
+  const N = 190;
   for (let i = 0; i < N; i++) {
     const x = rnd(i, 61) * S;
     const y = rnd(i, 62) * S;
-    const len = 78 + rnd(i, 63) * 60;
+    const len = 30 + rnd(i, 63) * 26;
     const ang = rnd(i, 64) * Math.PI * 2;
-    const shade = 0.82 + rnd(i, 65) * 0.3;
+    const shade = 0.88 + rnd(i, 65) * 0.22;
     // draw wrapped copies so the texture tiles without seams
     for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) leaf(x + dx, y + dy, len, ang, shade);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 1.5);
+  t.repeat.set(3, 2.2);
   t.anisotropy = 4;
   leafCache.map = t;
   return t;
