@@ -37,12 +37,13 @@ const frag = /* glsl */ `
   uniform vec3 uHorizonW;
   uniform float uSunW;
   uniform float uSplit;
+  uniform float uFlip;
   varying vec3 vDir;
   void main() {
     vec3 d = normalize(vDir);
     float h = clamp(d.y, 0.0, 1.0);
-    // split view: sunny on the -z (left) side, overcast on the +z (right) side
-    float w = uSplit * smoothstep(-0.2, 0.2, d.z);
+    // split view: sunny on one side of the road, overcast on the other (uFlip = -1 puts the overcast side on -z)
+    float w = uSplit * smoothstep(-0.2, 0.2, d.z * uFlip);
     vec3 horizon = mix(uHorizon, uHorizonW, w);
     vec3 zenith = mix(uZenith, uZenithW, w);
     float sunK = mix(uSun, uSunW, w);
@@ -105,7 +106,7 @@ function cloudTexture() {
   return tex;
 }
 
-export default function Sky({ wet, split = false }: { wet: boolean; split?: boolean }) {
+export default function Sky({ wet, split = false, flip = false }: { wet: boolean; split?: boolean; flip?: boolean }) {
   const dome = useRef<THREE.Group>(null);
   const clouds = useRef<THREE.Group>(null);
   const mat = useRef<THREE.ShaderMaterial>(null);
@@ -124,6 +125,7 @@ export default function Sky({ wet, split = false }: { wet: boolean; split?: bool
       uHorizonW: { value: new THREE.Color(OVERCAST.horizon) },
       uSunW: { value: OVERCAST.sun },
       uSplit: { value: 0 },
+      uFlip: { value: 1 },
     }),
     [],
   );
@@ -144,6 +146,7 @@ export default function Sky({ wet, split = false }: { wet: boolean; split?: bool
     const to = wet ? OVERCAST : CLEAR;
     const k = 1 - Math.exp(-2 * delta);
     u.uSplit.value += ((split ? 1 : 0) - u.uSplit.value) * k;
+    u.uFlip.value = flip ? -1 : 1;
     u.uZenith.value.lerp(to.zenith, k);
     u.uHorizon.value.lerp(to.horizon, k);
     u.uSun.value += (to.sun - u.uSun.value) * k;
@@ -155,14 +158,14 @@ export default function Sky({ wet, split = false }: { wet: boolean; split?: bool
       if (!m) return;
       const p = flatPuffs[i];
       const worldZ = p ? -p.x * sn + p.z * cs : 0;
-      const rainy = split ? worldZ > 0 : wet;
+      const rainy = split ? (flip ? worldZ < 0 : worldZ > 0) : wet;
       m.color.lerp(rainy ? OVERCAST.cloud : CLEAR.cloud, k);
       m.opacity += ((rainy ? 1 : 0.9) - m.opacity) * k;
     });
     // distance fog takes the horizon colour so the ground melts into the sky
     // (in split view it blends from sunny to overcast according to where the camera looks)
     camera.getWorldDirection(fwd.current);
-    const wMix = u.uSplit.value * Math.min(Math.max(fwd.current.z * 2.5 + 0.5, 0), 1);
+    const wMix = u.uSplit.value * Math.min(Math.max((flip ? -fwd.current.z : fwd.current.z) * 2.5 + 0.5, 0), 1);
     fogCol.current.copy(u.uHorizon.value).lerp(u.uHorizonW.value, wMix).multiplyScalar(0.92);
     if (scene.fog) scene.fog.color.copy(fogCol.current);
   });

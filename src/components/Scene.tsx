@@ -19,7 +19,6 @@ import {
   type BrakeInput,
   type ConditionId,
   type SurfaceId,
-  type WeatherId,
   type VehicleId,
 } from "@/lib/physics";
 
@@ -31,7 +30,7 @@ export type SceneProps = {
   vehicle: VehicleId;
   condition: ConditionId; // age and wear: tyres, brakes and paint
   surface: SurfaceId;
-  weather: WeatherId; // sky and visibility only; grip comes from the surface
+  compareSurface: SurfaceId; // the left lane's road when compare mode is on
   speedKmh: number;
   massKg: number; // total mass: kerb + payload
   passengers: number; // visible people (jeepney only)
@@ -96,7 +95,7 @@ function RoadHalf({ surface, side }: { surface: SurfaceId; side: -1 | 0 | 1 }) {
   );
 }
 
-function Road({ surface, split }: { surface: SurfaceId; split: boolean }) {
+function Road({ surface, leftSurface, split }: { surface: SurfaceId; leftSurface: SurfaceId; split: boolean }) {
   const dashes = Array.from({ length: 50 }, (_, i) => -50 + i * 6);
   const ticks = Array.from({ length: 22 }, (_, i) => i * 10);
   // Roadside reflector posts every 5 m: they streak past and make speed readable.
@@ -107,7 +106,7 @@ function Road({ surface, split }: { surface: SurfaceId; split: boolean }) {
     <group>
       {split ? (
         <>
-          <RoadHalf surface="dry" side={-1} />
+          <RoadHalf surface={leftSurface} side={-1} />
           <RoadHalf surface={surface} side={1} />
         </>
       ) : (
@@ -162,7 +161,7 @@ function Road({ surface, split }: { surface: SurfaceId; split: boolean }) {
 
 // Falling rain: streaks live in world space and wrap around the camera, so they slip past
 // as the camera moves (which is what makes speed read in the driver view).
-function Rain({ rightOnly }: { rightOnly: boolean }) {
+function Rain({ side }: { side: "both" | "left" | "right" }) {
   const COUNT = 2600;
   const BOX = 70; // wrap width around the camera (m)
   const HEIGHT = 26;
@@ -197,7 +196,7 @@ function Rain({ rightOnly }: { rightOnly: boolean }) {
       if (d.y < 0) d.y += HEIGHT;
       const x = cx + wrap(d.x - cx);
       const z = cz + wrap(d.z - cz);
-      if (rightOnly && z < 0) {
+      if ((side === "right" && z < 0) || (side === "left" && z > 0)) {
         pos.setXYZ(i * 2, x, d.y, z); // left (sunny) half: no rain, collapse the streak
         pos.setXYZ(i * 2 + 1, x, d.y, z);
         continue;
@@ -303,20 +302,21 @@ function agedPaint(hex: string, condition: ConditionId): string {
 const RESULT_DELAY_S = 1; // pause between the vehicle stopping or crashing and the result appearing
 
 function World(props: SceneProps) {
-  const { vehicle, condition, surface, weather, speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
+  const { vehicle, condition, surface, compareSurface,  speedKmh, massKg, passengers, reactionS, pedal, abs, gradePct, obstacleM: obstacleAbs, startM, onPickStart, showGhost, slowMo, closeUp, pov, speedoRef, gapHudRef, runId, onPhase } = props;
 
-  // Compare mode splits the scene down the centre line: dry and sunny on the left, your weather on the right.
-  const split = showGhost && surface !== "dry";
+  // Compare mode splits the scene down the centre line: a second road on the left, your road on the right.
+  const split = showGhost && compareSurface !== surface;
   const mainZ = split ? LANE_Z : -LANE_Z;
   const ghostZ = -mainZ;
-  const rainy = weather === "rain";
-  const foggy = weather === "fog" && !split; // compare mode keeps the left lane sunny, so no fog there
-  const lookWet = (rainy && !split) || foggy; // overall lighting; in compare mode it stays sunny
+  // A wet road comes with rain and an overcast sky; dry and muddy roads sit under sun.
+  const rightRain = surface === "wet";
+  const leftRain = split && compareSurface === "wet";
+  const lookWet = rightRain && !split; // overall lighting; in compare mode it stays sunny
   const obstacle = obstacleAbs; // fixed spot; moving the brake point changes the gap, not this
   const lead = startM / (speedKmh / 3.6); // seconds spent cruising up to the brake point
   const cond = { vehicle, surface, speedKmh, reactionS, pedal, massKg, condition, abs, gradePct };
   const main: BrakeInput = brakeInputFor(cond);
-  const ghost: BrakeInput = brakeInputFor(cond, "dry");
+  const ghost: BrakeInput = brakeInputFor(cond, compareSurface);
   const paint = useMemo(() => agedPaint(VEHICLES[vehicle].color, condition), [vehicle, condition]);
   const mainStop = stoppingDistances(main);
   const ghostStop = stoppingDistances(ghost);
@@ -509,8 +509,8 @@ function World(props: SceneProps) {
   return (
     <>
       <color attach="background" args={["#bcd9ee"]} />
-      <fog attach="fog" args={["#aecbe0", foggy ? 6 : 80, foggy ? 120 : 300]} />
-      <Sky wet={(rainy && !split) || foggy} split={split && rainy} />
+      <fog attach="fog" args={["#aecbe0", 80, 300]} />
+      <Sky wet={lookWet} split={split && leftRain !== rightRain} flip={leftRain} />
       <hemisphereLight args={["#cfe4ff", "#2a3a2a", lookWet ? 1.0 : 1.2]} />
       <directionalLight
         position={[SUN_DIR.x * 60, SUN_DIR.y * 60, SUN_DIR.z * 60]}
@@ -519,9 +519,9 @@ function World(props: SceneProps) {
       />
       <directionalLight position={[-12, 10, 22]} intensity={0.9} />
 
-      <Road surface={surface} split={split} />
+      <Road surface={surface} leftSurface={compareSurface} split={split} />
       <Scenery hideNearRight={pov === "side"} wet={lookWet} />
-      {rainy && <Rain rightOnly={split} />}
+      {(rightRain || leftRain) && <Rain side={!split ? "both" : leftRain && rightRain ? "both" : leftRain ? "left" : "right"} />}
       <Barrier x={obstacle} />
       <StartMarker startM={startM} maxM={Math.min(MAX_START, obstacle - 5)} runId={runId} onPick={onPickStart} />
 
@@ -559,7 +559,7 @@ function World(props: SceneProps) {
         <Vehicle type={vehicle} color={paint} rig={mainRig} passengers={passengers} />
       </group>
 
-      {showGhost && surface !== "dry" && (
+      {split && (
         <group ref={ghostRef} position={[0, 0, ghostZ]}>
           <Vehicle type={vehicle} color={paint} rig={ghostRig} passengers={passengers} />
         </group>

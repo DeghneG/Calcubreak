@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   SURFACES,
-  WEATHERS,
   AVG_PERSON_KG,
   VEHICLES,
   VEHICLE_CATEGORIES,
@@ -20,7 +19,6 @@ import {
   stoppingDistances,
   type ConditionId,
   type SurfaceId,
-  type WeatherId,
   type VehicleCategory,
   type VehicleId,
 } from "@/lib/physics";
@@ -83,7 +81,7 @@ const TOUR: TourStep[] = [
     target: "setup",
     body: (
       <p>
-        Pick a <b>vehicle</b>, a <b>road surface</b> (this sets the grip) and the <b>weather</b> (this only changes what you see), then set the <b>speed</b>, <b>reaction time</b> and{" "}
+        Pick a <b>vehicle</b>, a <b>road surface</b> (this sets the grip, and a wet road comes with rain), then set the <b>speed</b>, <b>reaction time</b> and{" "}
         <b>load</b> below them. Heavier loads and wet or muddy roads mean less grip, so the vehicle needs more road
         to stop. <b>Obstacle position</b> places the red barrier.
       </p>
@@ -147,7 +145,7 @@ const TOUR: TourStep[] = [
     target: "view",
     body: (
       <p>
-        Turn on <b>Compare with dry road</b> to split the road: dry and sunny on the left, your weather on the right.
+        Turn on <b>Compare two roads</b> to split the road: a second road surface on the left, your own on the right.
         You can also slow the run down, or switch ABS off to see locked wheels.
       </p>
     ),
@@ -869,7 +867,7 @@ export default function CalcuBreak() {
   const [abs, setAbs] = useState(true);
   const [gradePct, setGradePct] = useState(0);
   const [surface, setSurface] = useState<SurfaceId>("wet");
-  const [weather, setWeather] = useState<WeatherId>("rain");
+  const [compareSurface, setCompareSurface] = useState<SurfaceId>("dry");
   const [speedKmh, setSpeedKmh] = useState(60);
   const [payloadKg, setPayloadKg] = useState(8 * AVG_PERSON_KG);
   const [reactionS, setReactionS] = useState(1.5);
@@ -992,8 +990,8 @@ export default function CalcuBreak() {
       if (tMax < 5) hints.push(`Slowest reaction that still works: ${tMax.toFixed(1)} s.`);
     }
   }
-  // Compare mode splits the road into two weathers, which the driver's-seat view cannot show.
-  const compare = showGhost && surface !== "dry";
+  // Compare mode splits the road into two surfaces, which the driver's-seat view cannot show.
+  const compare = showGhost && compareSurface !== surface;
   const pov: Pov = compare && chosenPov === "driver" ? "chase" : chosenPov;
   const running = phase === "approach" || phase === "reacting" || phase === "braking";
 
@@ -1024,7 +1022,7 @@ export default function CalcuBreak() {
           vehicle={vehicle}
           condition={condition}
           surface={surface}
-          weather={weather}
+          compareSurface={compareSurface}
           speedKmh={speedKmh}
           massKg={massKg}
           passengers={isJeep ? people : 0}
@@ -1057,9 +1055,9 @@ export default function CalcuBreak() {
             ? How it works
           </button>
           <p className="text-xs text-white/60">See how far you really need to stop.</p>
-          {showGhost && surface !== "dry" && (
+          {compare && (
             <p className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">
-              Left lane: dry and sunny · Right lane: {SURFACES[surface].label.toLowerCase()}{weather !== "clear" ? `, ${WEATHERS[weather].label.toLowerCase()}` : ""}
+              Left lane: {SURFACES[compareSurface].label.toLowerCase()} · Right lane: {SURFACES[surface].label.toLowerCase()}
             </p>
           )}
         </div>
@@ -1071,8 +1069,7 @@ export default function CalcuBreak() {
             phase={phase}
             crash={impact > 0}
             runKey={runId}
-            wet={weather === "rain"}
-            split={showGhost && surface !== "dry"}
+            wet={surface === "wet"}
           />
         )}
         <div className="sr-only" aria-live="polite">
@@ -1260,19 +1257,18 @@ export default function CalcuBreak() {
               </PushButton>
             ))}
           </div>
-        </Module>
-
-        <Module title="Weather" tour="setup">
-          <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(WEATHERS) as WeatherId[]).map((id) => (
-              <PushButton key={id} active={weather === id} onClick={() => edit(setWeather)(id)}>
-                {WEATHERS[id].label}
-              </PushButton>
-            ))}
-          </div>
-          <p className="engrave mt-1.5 text-center text-[11px]">
-            {WEATHERS[weather].note}. Weather changes what you see; the road surface sets the grip.
-          </p>
+          {showGhost && (
+            <div className="mt-2">
+              <p className="engrave mb-1 text-[11px]">Left lane (compare)</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
+                  <PushButton key={id} active={compareSurface === id} onClick={() => edit(setCompareSurface)(id)}>
+                    {SURFACES[id].label.replace(" road", "")}
+                  </PushButton>
+                ))}
+              </div>
+            </div>
+          )}
         </Module>
 
         {/* Settings */}
@@ -1351,7 +1347,7 @@ export default function CalcuBreak() {
         {/* Options */}
         <Module title="Options" tour="view">
           <div className="grid grid-cols-4 gap-2">
-            <Toggle hint="Splits the road down the middle: the left lane is dry and sunny, the right lane has your chosen weather and surface. Both vehicles brake at the same moment so you can see how much farther the wet or muddy road costs you." label="Compare with dry road" checked={showGhost} onChange={edit(setShowGhost)} />
+            <Toggle hint="Splits the road down the middle: the left lane gets a second road surface (dry by default), the right lane is your chosen surface. Both vehicles brake at the same moment so you can see how much farther a wet or muddy road costs you." label="Compare two roads" checked={showGhost} onChange={edit(setShowGhost)} />
             <Toggle hint="Plays the run at about a third of real speed so you can watch the reaction and braking phases." label="Slow motion" checked={slowMo} onChange={setSlowMo} />
             <Toggle hint="After the run, the chase camera moves in on the space left between the vehicle and the obstacle. Only affects the chase view." label="Zoom on gap (chase view)" checked={closeUp} onChange={setCloseUp} />
             <Toggle hint="Anti-lock brakes pulse the brakes so the wheels keep rolling and gripping. Switch off to see what happens when a hard stab on the pedal locks the wheels and they slide, which gives a longer stop." label="ABS" checked={abs} onChange={edit(setAbs)} />

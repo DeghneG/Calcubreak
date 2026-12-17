@@ -5,14 +5,6 @@ export const G = 9.81; // m/s^2
 
 export type SurfaceId = "dry" | "wet" | "muddy";
 
-// Weather is separate from the road surface: it changes what you see (sky, rain, fog), while the
-// road surface alone sets the tyre grip. A dry road can sit under rain, and a wet road under sun.
-export type WeatherId = "clear" | "rain" | "fog";
-export const WEATHERS: Record<WeatherId, { label: string; note: string }> = {
-  clear: { label: "Clear", note: "Sunny, good visibility" },
-  rain: { label: "Rain", note: "Rain and overcast sky" },
-  fog: { label: "Fog", note: "Short visibility" },
-};
 export type VehicleId =
   | "jeepney"
   | "modernJeepney"
