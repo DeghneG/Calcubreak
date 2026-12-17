@@ -75,7 +75,7 @@ const TOUR: TourStep[] = [
     target: "setup",
     body: (
       <p>
-        Pick a <b>vehicle</b>, a <b>road surface</b> (this sets the grip, and a wet road comes with rain), then set the <b>speed</b> and{" "}
+        Pick a <b>vehicle</b>, a <b>road surface</b> (the keys at the top left of the 3D view; this sets the grip, and a wet road comes with rain), then set the <b>speed</b> and{" "}
         <b>load</b> below them. Heavier loads and wet or muddy roads mean less grip, so the vehicle needs more road
         to stop. <b>Obstacle position</b> places the red barrier.
       </p>
@@ -1003,6 +1003,23 @@ export default function CalcuBreak() {
             </button>
           ))}
         </nav>
+        <div className="road-dock absolute left-3 top-36 z-20 max-sm:top-44" data-tour="road" role="group" aria-label="Road surface">
+          {[
+            { label: compare || showGhost ? "Right lane" : "Road surface", value: surface, set: setSurface },
+            ...(showGhost ? [{ label: "Left lane", value: compareSurface, set: setCompareSurface }] : []),
+          ].map((row) => (
+            <div key={row.label} className="road-row">
+              <span className="road-label">{row.label}</span>
+              <div className="flex gap-1">
+                {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
+                  <button key={id} type="button" aria-pressed={row.value === id} onClick={() => edit(row.set)(id)} className="camkey roadkey">
+                    {SURFACES[id].label.replace(" road", "")}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
         <Scene
           vehicle={vehicle}
           condition={condition}
@@ -1228,30 +1245,8 @@ export default function CalcuBreak() {
           </div>
         </Module>
 
-        <Module title="2 · Road surface" tour="setup">
-          <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
-              <PushButton key={id} active={surface === id} onClick={() => edit(setSurface)(id)}>
-                {SURFACES[id].label.replace(" road", "")}
-              </PushButton>
-            ))}
-          </div>
-          {showGhost && (
-            <div className="mt-2">
-              <p className="engrave mb-1 text-[11px]">Left lane (compare)</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(Object.keys(SURFACES) as SurfaceId[]).map((id) => (
-                  <PushButton key={id} active={compareSurface === id} onClick={() => edit(setCompareSurface)(id)}>
-                    {SURFACES[id].label.replace(" road", "")}
-                  </PushButton>
-                ))}
-              </div>
-            </div>
-          )}
-        </Module>
-
         {/* Settings */}
-        <Module title="3 · Driving and load" tour="setup">
+        <Module title="2 · Driving and load" tour="setup">
           <div className="space-y-3">
             <Fader label="Speed" value={speedKmh} unit="km/h" min={10} max={120} step={5} onChange={edit(setSpeedKmh)} />
             <div>
