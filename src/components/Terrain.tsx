@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
 // Ground, hills, mountains, rice paddies, houses and utility poles. Everything is deterministic
@@ -87,12 +87,27 @@ function buildTerrain() {
   return geo;
 }
 
+// Grass photo (public/grass.jpg, seamless, olive hue, mean luminance 0.6). It multiplies the
+// vertex colours, which keep the large-scale light/dark patches, dirt verge and rock slopes; the
+// gain brings the product back up to the brightness the vertex colours were authored for.
+const GRASS_GAIN = new THREE.Color(1.5, 1.5, 1.5);
+const GRASS_TILE_M = 2.8; // metres per texture repeat
+
 export function Terrain() {
   const geo = useMemo(() => buildTerrain(), []);
+  const map = useMemo(() => {
+    const t = new THREE.TextureLoader().load("/grass.jpg");
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(700 / GRASS_TILE_M, 360 / GRASS_TILE_M);
+    t.anisotropy = 8;
+    return t;
+  }, []);
+  useEffect(() => () => map.dispose(), [map]);
   return (
     <>
       <mesh geometry={geo}>
-        <meshStandardMaterial vertexColors roughness={1} />
+        <meshStandardMaterial vertexColors map={map} color={GRASS_GAIN} roughness={1} />
       </mesh>
       {/* far ground beyond the mesh, fogged into the horizon */}
       <mesh position={[100, -0.6, 0]} rotation={[-Math.PI / 2, 0, 0]}>

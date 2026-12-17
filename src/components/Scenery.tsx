@@ -136,6 +136,100 @@ function species(t: number) {
 
 const foliage = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} />;
 
+// Leaf texture drawn in code: pale oval leaves with a pointed tip, midrib and veins, scattered on a
+// darker backdrop (after the reference). It is kept neutral so the per-instance colour sets the hue.
+const leafCache: { map?: THREE.CanvasTexture } = {};
+function getLeafMap() {
+  if (leafCache.map) return leafCache.map;
+  const S = 512;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#6e7a66";
+  g.fillRect(0, 0, S, S);
+  const leaf = (x: number, y: number, len: number, ang: number, shade: number) => {
+    const w = len * 0.36;
+    g.save();
+    g.translate(x, y);
+    g.rotate(ang);
+    const path = () => {
+      g.beginPath();
+      g.moveTo(0, len / 2); // tip
+      g.bezierCurveTo(w * 1.1, len * 0.18, w * 1.05, -len * 0.28, 0, -len / 2);
+      g.bezierCurveTo(-w * 1.05, -len * 0.28, -w * 1.1, len * 0.18, 0, len / 2);
+      g.closePath();
+    };
+    g.fillStyle = "rgba(0,0,0,0.28)"; // soft shadow on the backdrop
+    g.save();
+    g.translate(3, 4);
+    path();
+    g.fill();
+    g.restore();
+    path();
+    const grad = g.createLinearGradient(-w, 0, w, 0);
+    grad.addColorStop(0, `hsl(95 22% ${58 * shade}%)`);
+    grad.addColorStop(0.5, `hsl(100 26% ${76 * shade}%)`);
+    grad.addColorStop(1, `hsl(95 22% ${62 * shade}%)`);
+    g.fillStyle = grad;
+    g.fill();
+    g.strokeStyle = `hsl(100 20% ${38 * shade}%)`;
+    g.lineWidth = 1.4;
+    g.stroke();
+    g.strokeStyle = `hsl(95 30% ${90 * shade}%)`; // midrib
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, len / 2 - 3);
+    g.lineTo(0, -len / 2 + 3);
+    g.stroke();
+    g.lineWidth = 1;
+    g.strokeStyle = `hsl(100 22% ${50 * shade}%)`; // veins
+    for (let i = -4; i <= 4; i++) {
+      const yy = i * len * 0.09;
+      const reach = w * (0.95 - Math.abs(i) * 0.1);
+      for (const sd of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(0, yy);
+        g.quadraticCurveTo(sd * reach * 0.5, yy + len * 0.03, sd * reach, yy + len * 0.1);
+        g.stroke();
+      }
+    }
+    g.restore();
+  };
+  const N = 26;
+  for (let i = 0; i < N; i++) {
+    const x = rnd(i, 61) * S;
+    const y = rnd(i, 62) * S;
+    const len = 78 + rnd(i, 63) * 60;
+    const ang = rnd(i, 64) * Math.PI * 2;
+    const shade = 0.82 + rnd(i, 65) * 0.3;
+    // draw wrapped copies so the texture tiles without seams
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) leaf(x + dx, y + dy, len, ang, shade);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 1.5);
+  t.anisotropy = 4;
+  leafCache.map = t;
+  return t;
+}
+const leafy = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} map={getLeafMap()} color={[1.9, 1.9, 1.9]} />;
+
+// Bushes use a photographed clipped-shrub texture (public/bush.jpg), mirrored so tiles do not show seams.
+const bushCache: { map?: THREE.Texture } = {};
+function getBushMap() {
+  if (!bushCache.map) {
+    const t = new THREE.TextureLoader().load("/bush.jpg");
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+    t.repeat.set(1.6, 1.2);
+    t.anisotropy = 4;
+    bushCache.map = t;
+  }
+  return bushCache.map;
+}
+const bushy = () => <meshStandardMaterial vertexColors flatShading roughness={0.9} map={getBushMap()} color={[1.8, 1.8, 1.8]} />;
+
 const flat = (c: string) => <meshStandardMaterial color={c} roughness={0.95} flatShading />;
 
 // Conifers: a straight trunk carrying seven drooping tiers of boughs. Each tier is a cone whose
@@ -281,7 +375,7 @@ function RoundTrees({ count, seed, sign, zMin, zMax }: { count: number; seed: nu
       </Instances>
       <Instances count={count * CLUMPS} place={clump}>
         <primitive object={BLOB} attach="geometry" />
-        {foliage()}
+        {leafy()}
       </Instances>
     </>
   );
@@ -498,11 +592,11 @@ function Bushes() {
     <>
       <Instances count={COUNT} place={base}>
         <primitive object={BLOB} attach="geometry" />
-        {foliage()}
+        {bushy()}
       </Instances>
       <Instances count={COUNT * 4} place={puff}>
         <primitive object={BLOB_SMALL} attach="geometry" />
-        {foliage()}
+        {bushy()}
       </Instances>
     </>
   );
@@ -530,16 +624,118 @@ function Flowers() {
   );
 }
 
-function Shoulders() {
+// ---- Dirt -----------------------------------------------------------------------------------
+// A real soil photo (public/dirt.jpg, seamless) on the road verge and on bare patches in the
+// meadow. Both fade out through an alpha map so they blend into the grass instead of ending in
+// a hard edge.
+
+function useDirtTexture(repeatX: number, repeatY: number) {
+  const map = useMemo(() => {
+    const t = new THREE.TextureLoader().load("/dirt.jpg");
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = 8;
+    return t;
+  }, [repeatX, repeatY]);
+  useEffect(() => () => map.dispose(), [map]);
+  return map;
+}
+
+function alphaTexture(draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, w, h);
+  draw(g, w, h);
+  return new THREE.CanvasTexture(c);
+}
+
+const STRIP_X = 340; // strip length along the road
+const STRIP_W = 4.3; // from the road edge outwards
+const STRIP_Z0 = 4.05;
+
+function DirtVerge() {
+  const map = useDirtTexture(STRIP_X / 2.6, STRIP_W / 2.6);
+  // opaque beside the asphalt, fading to nothing at the grass; v = 0 is the inner edge
+  const alpha = useMemo(
+    () =>
+      alphaTexture(
+        (g, w, h) => {
+          const gr = g.createLinearGradient(0, h, 0, 0);
+          gr.addColorStop(0, "#fff");
+          gr.addColorStop(0.55, "#fff");
+          gr.addColorStop(1, "#000");
+          g.fillStyle = gr;
+          g.fillRect(0, 0, w, h);
+        },
+        4,
+        64,
+      ),
+    [],
+  );
+  useEffect(() => () => alpha.dispose(), [alpha]);
   return (
     <>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[100, 0.004, s * 4.75]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[340, 1.4]} />
-          <meshStandardMaterial color="#3a3025" roughness={1} />
+        <mesh
+          key={s}
+          position={[100, 0.01, s * (STRIP_Z0 + STRIP_W / 2)]}
+          rotation={[-Math.PI / 2, 0, s > 0 ? Math.PI : 0]}
+          renderOrder={1}
+        >
+          <planeGeometry args={[STRIP_X, STRIP_W]} />
+          <meshStandardMaterial map={map} alphaMap={alpha} transparent depthWrite={false} roughness={1} />
         </mesh>
       ))}
     </>
+  );
+}
+
+// Bare earth showing through the meadow: soft-edged patches scattered beside the road.
+function DirtPatches() {
+  const COUNT = 90;
+  const map = useDirtTexture(1, 1);
+  const alpha = useMemo(
+    () =>
+      alphaTexture((g, w, h) => {
+        const gr = g.createRadialGradient(w / 2, h / 2, w * 0.1, w / 2, h / 2, w / 2);
+        gr.addColorStop(0, "#fff");
+        gr.addColorStop(0.55, "#fff");
+        gr.addColorStop(1, "#000");
+        g.fillStyle = gr;
+        g.fillRect(0, 0, w, h);
+        // ragged edge: knock out specks near the rim
+        g.fillStyle = "#000";
+        for (let i = 0; i < 220; i++) {
+          const a = rnd(i, 91) * Math.PI * 2;
+          const r = w * (0.26 + rnd(i, 92) * 0.22);
+          g.beginPath();
+          g.arc(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, 2 + rnd(i, 93) * 9, 0, Math.PI * 2);
+          g.fill();
+        }
+      }, 256, 256),
+    [],
+  );
+  useEffect(() => () => alpha.dispose(), [alpha]);
+  const patch = useMemo<Place>(
+    () => (i, o, c) => {
+      const side = rnd(i, 1) < 0.5 ? -1 : 1;
+      const sc = 1.6 + Math.pow(rnd(i, 2), 1.5) * 5;
+      o.position.set(X_MIN + rnd(i, 3) * (X_MAX - X_MIN), 0.012 + rnd(i, 7) * 0.004, side * (7.5 + Math.pow(rnd(i, 4), 1.2) * 32));
+      o.rotation.set(-Math.PI / 2, 0, rnd(i, 5) * 6.28);
+      o.scale.set(sc * (1 + rnd(i, 6) * 0.6), sc * (0.6 + rnd(i, 8) * 0.4), 1);
+      c.setHSL(0.07 + rnd(i, 9) * 0.03, 0.2, 0.7 + rnd(i, 10) * 0.3);
+    },
+    [],
+  );
+  return (
+    <Instances count={COUNT} place={patch}>
+      <planeGeometry args={[1, 1]} />
+      <meshStandardMaterial map={map} alphaMap={alpha} transparent depthWrite={false} roughness={1} />
+    </Instances>
   );
 }
 
@@ -551,7 +747,8 @@ function Scenery({ hideNearRight, wet }: { hideNearRight: boolean; wet: boolean 
       <Mountains wet={wet} />
       <Houses hideNearRight={hideNearRight} />
       <Poles />
-      <Shoulders />
+      <DirtVerge />
+      <DirtPatches />
       <Grass />
       <Bushes />
       <Flowers />
