@@ -61,6 +61,7 @@ function Wheel({
   mats,
   alloy = false,
   truck = false,
+  dark = false,
 }: {
   x: number;
   z: number;
@@ -69,8 +70,12 @@ function Wheel({
   mats: Mats;
   alloy?: boolean;
   truck?: boolean;
+  /** black / gunmetal alloy with a machined lip (CR-V, Model Y) */
+  dark?: boolean;
 }) {
   const rig = useContext(RigContext);
+  const gun = useMemo(() => new THREE.MeshStandardMaterial({ color: "#34373d", metalness: 0.85, roughness: 0.3 }), []);
+  useEffect(() => () => gun.dispose(), [gun]);
   const spin = useRef<THREE.Group>(null);
   // Rolling without slipping: rotation = distance / radius (top of the tire moves forward).
   useFrame(() => {
@@ -111,15 +116,15 @@ function Wheel({
             {[0, 1, 2, 3, 4].flatMap((i) =>
               [-0.11, 0.11].map((d) => (
                 <mesh key={`${i}${d}`} rotation={[0, (i * Math.PI) / 5 + d, 0]}>
-                  <boxGeometry args={[r * 1.2, w + 0.04, 0.034]} />
-                  {mats.rim}
+                  <boxGeometry args={[r * 1.2, w + 0.04, dark ? 0.04 : 0.034]} />
+                  {dark ? <primitive object={gun} attach="material" /> : mats.rim}
                 </mesh>
               )),
             )}
             {[-1, 1].map((sd) => (
               <mesh key={sd} position={[0, sd * (w / 2 + 0.005), 0]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[r * 0.64, 0.022, 8, 32]} />
-                {mats.chrome}
+                {dark ? <primitive object={gun} attach="material" /> : mats.chrome}
               </mesh>
             ))}
             <mesh>
@@ -505,7 +510,7 @@ const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
     wagon: true,
     dX: -3.7,
     noseDY: 0.12,
-    rear: { spoilerY: 1.46, finY: 1.64, railY: 1.69, emblemY: 1.1 },
+    rear: { spoilerY: 1.6, finY: 1.64, railY: 1.69, emblemY: 1.1 },
   },
   // Tesla Model Y: smooth closed nose, long glass roof falling to a short fastback tail.
   modelY: {
@@ -514,7 +519,7 @@ const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
     wheelW: 0.235,
     wx: () => [-0.87, -3.76],
     lower: (len) => [
-      [0, 0.4], [0, 0.62], [-0.12, 0.76], [-0.8, 0.9], [-1.4, 0.99], [-2.8, 1.05], [-len + 0.4, 1.12],
+      [0, 0.42], [0, 0.68], [-0.08, 0.82], [-0.7, 0.94], [-1.4, 1.0], [-2.8, 1.05], [-len + 0.4, 1.12],
       [-len + 0.05, 1.12], [-len, 1.04], [-len, 0.55], [-len + 0.1, 0.42], [-len + 0.5, 0.34], [-0.6, 0.34], [-0.05, 0.4],
     ],
     glass: (len) => [
@@ -681,8 +686,8 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
     <>
       <mesh geometry={lower}>{mats.paint}</mesh>
       <mesh geometry={glass}>
-        {model === "vios" ? (
-          <meshPhysicalMaterial color="#7a8896" roughness={0.12} metalness={0.2} clearcoat={1} clearcoatRoughness={0.05} {...mats.base} />
+        {model === "vios" || model === "crv" || model === "modelY" ? (
+          <meshPhysicalMaterial color={model === "vios" ? "#7a8896" : model === "crv" ? "#46525e" : "#3b4651"} roughness={0.12} metalness={0.2} clearcoat={1} clearcoatRoughness={0.05} {...mats.base} />
         ) : (
           mats.glass
         )}
@@ -959,13 +964,63 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
           )}
         </>
       )}
+      {model === "crv" && (
+        <>
+          {/* black body cladding: sill strips and wheel-arch flares, black lower bumper */}
+          {[-1, 1].map((sd) => (
+            <group key={sd}>
+              <mesh position={[(wx[0] + wx[1]) / 2, 0.47, sd * (W / 2 - 0.045)]}>
+                <boxGeometry args={[Math.abs(wx[1] - wx[0]) - 0.7, 0.15, 0.04]} />
+                {mats.dark}
+              </mesh>
+              {wx.map((x) => (
+                <mesh key={x} position={[x, S.wheelR, sd * (W / 2 - 0.05)]}>
+                  <torusGeometry args={[S.wheelR + 0.09, 0.035, 6, 24, Math.PI]} />
+                  {mats.dark}
+                </mesh>
+              ))}
+            </group>
+          ))}
+          <mesh position={[-0.02, 0.5, 0]}>
+            <boxGeometry args={[0.08, 0.16, W - 0.35]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-len + 0.02, 0.5, 0]}>
+            <boxGeometry args={[0.08, 0.2, W - 0.3]} />
+            {mats.dark}
+          </mesh>
+        </>
+      )}
+      {model === "modelY" && (
+        <>
+          {/* full-width tail-lamp bar, black lower bumper and diffuser, black front lip */}
+          <mesh position={[-len - 0.04, 1.07, 0]}>
+            <boxGeometry args={[0.02, 0.035, W - 0.4]} />
+            {mats.red}
+          </mesh>
+          <mesh position={[-len + 0.02, 0.5, 0]}>
+            <boxGeometry args={[0.08, 0.22, W - 0.3]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-0.02, 0.47, 0]}>
+            <boxGeometry args={[0.08, 0.1, W - 0.5]} />
+            {mats.dark}
+          </mesh>
+          {[-1, 1].map((sd) => (
+            <mesh key={sd} position={[(wx[0] + wx[1]) / 2, 0.45, sd * (W / 2 - 0.045)]}>
+              <boxGeometry args={[Math.abs(wx[1] - wx[0]) - 0.6, 0.07, 0.03]} />
+              {mats.dark}
+            </mesh>
+          ))}
+        </>
+      )}
       <Mirrors x={S.mirrorX} y={S.mirrorY} half={W / 2} mats={mats} />
       {wx.map((x) => (
         <WheelWell key={`w${x}`} x={x} r={S.wheelR} width={W - 0.1} mats={mats} />
       ))}
       {wx.map((x) =>
         [-1, 1].map((s) => (
-          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.13)} r={S.wheelR} w={S.wheelW} mats={mats} alloy />
+          <Wheel key={`${x}${s}`} x={x} z={s * (W / 2 - 0.13)} r={S.wheelR} w={S.wheelW} mats={mats} alloy dark={model === "crv" || model === "modelY"} />
         )),
       )}
     </>
