@@ -16,6 +16,7 @@ import {
   stoppingDistances,
   brakeInputFor,
   speedGripFactor,
+  SURFACES,
 } from "./physics";
 
 // Expected values are worked by hand from d = v^2 / (2 * mu * g), g = 9.81.
@@ -296,7 +297,7 @@ describe("second-order effects", () => {
   });
   it("ABS holds a little under ideal peak grip", () => {
     const withAbs = stoppingDistances(brakeInputFor(c)).decelMs2;
-    expect(withAbs).toBeLessThan(0.4 * 9.81 * 1.01);
+    expect(withAbs).toBeLessThan(SURFACES.wet.mu * 9.81);
   });
   it("a motorbike cannot use as much grip as a car", () => {
     const car = stoppingDistances(brakeInputFor({ ...c, surface: "dry" })).decelMs2;
@@ -313,5 +314,22 @@ describe("second-order effects", () => {
     const locked = stoppingDistances(brakeInputFor({ ...m, abs: false }));
     const abs = stoppingDistances(brakeInputFor(m));
     expect(locked.brakingM).toBeLessThan(abs.brakingM);
+  });
+  it("a car lands in real-world braking ranges (road-test figures)", () => {
+    const f = (surface: "dry" | "wet", speedKmh: number) => stoppingDistances(brakeInputFor({ ...c, surface, speedKmh })).brakingM;
+    expect(f("dry", 60)).toBeGreaterThan(13);
+    expect(f("dry", 60)).toBeLessThan(18);
+    expect(f("wet", 60)).toBeGreaterThan(18);
+    expect(f("wet", 60)).toBeLessThan(25);
+    expect(f("dry", 100)).toBeGreaterThan(38);
+    expect(f("dry", 100)).toBeLessThan(47);
+    expect(f("wet", 100)).toBeGreaterThan(52);
+    expect(f("wet", 100)).toBeLessThan(66);
+  });
+  it("a heavy jeepney brakes harder to stop than a car", () => {
+    const car = stoppingDistances(brakeInputFor({ ...c, surface: "dry" })).decelMs2;
+    const jeep = stoppingDistances(brakeInputFor({ ...c, surface: "dry", vehicle: "jeepney", massKg: 3500 })).decelMs2;
+    expect(jeep).toBeLessThan(car);
+    expect(jeep).toBeGreaterThan(6);
   });
 });

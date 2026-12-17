@@ -314,7 +314,7 @@ type ToyotaSpec = {
   mirrorX: number;
   mirrorY: number;
   plateText: string;
-  grille: "diamond" | "slats";
+  grille: "diamond" | "slats" | "hex";
   gw: number;
   gridPlane: number;
   barH: number;
@@ -328,32 +328,41 @@ type ToyotaSpec = {
   tailY: number;
   wrapY: number;
   rearBarY: number;
+  /** Touring Sports wagon: long roof, roof rails, tailgate with spoiler */
+  wagon?: boolean;
+  /** x of the black D-pillar behind the rear door (wagon) */
+  dX?: number;
 };
 
 const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
+  // Corolla Hybrid Touring Sports (wagon): 2.64 m wheelbase, long flat roof with rails, steeply
+  // raked tailgate glass under a roof spoiler, three side windows.
   corolla: {
     W: 1.78,
     wheelR: 0.33,
     wheelW: 0.22,
-    wx: () => [-0.81, -3.75],
+    wx: () => [-0.81, -3.45],
     lower: (len) => [
-      [0, 0.34], [0, 0.62], [-0.1, 0.78], [-0.55, 0.91], [-1.2, 0.98], [-2.6, 1.0], [-len + 0.5, 1.01],
-      [-len + 0.12, 0.95], [-len, 0.9], [-len, 0.5], [-len + 0.1, 0.36], [-len + 0.5, 0.28], [-0.6, 0.28], [-0.05, 0.34],
+      [0, 0.34], [0, 0.62], [-0.1, 0.78], [-0.55, 0.91], [-1.2, 0.98], [-2.6, 1.0], [-len + 0.5, 1.02],
+      [-len + 0.1, 1.04], [-len, 0.99], [-len, 0.5], [-len + 0.1, 0.36], [-len + 0.5, 0.28], [-0.6, 0.28], [-0.05, 0.34],
     ],
-    glass: (len) => [[-1.15, 1.04], [-1.75, 1.42], [-2.4, 1.465], [-3.1, 1.42], [-3.7, 1.27], [-len + 0.5, 1.09], [-len + 0.5, 1.04]],
-    roof: () => [
-      [-1.75, 1.435], [-2.4, 1.48], [-3.1, 1.435], [-3.3, 1.4], [-3.3, 1.33], [-3.1, 1.365], [-2.4, 1.41], [-1.75, 1.365],
+    glass: (len) => [
+      [-1.15, 1.04], [-1.75, 1.42], [-2.4, 1.465], [-3.3, 1.455], [-4.05, 1.425], [-4.35, 1.31], [-len + 0.1, 1.12], [-len + 0.1, 1.04],
+    ],
+    roof: (len) => [
+      [-1.75, 1.435], [-2.4, 1.48], [-3.3, 1.472], [-4.1, 1.445], [-len + 0.08, 1.39], [-len + 0.08, 1.33],
+      [-4.1, 1.385], [-3.3, 1.41], [-2.4, 1.41], [-1.75, 1.365],
     ],
     aPillar: [[-1.15, 1.05], [-1.75, 1.43]],
-    cPillar: (len) => [[-3.7, 1.28], [-len + 0.5, 1.09]],
-    bX: -2.53,
+    cPillar: (len) => [[-4.05, 1.43], [-len + 0.1, 1.1]],
+    bX: -2.4,
     beltY: 1.05,
-    doors: [-1.33, -2.53, -3.61],
-    handles: [-2.36, -3.37],
+    doors: [-1.33, -2.4, -3.45],
+    handles: [-2.2, -3.2],
     handleY: 0.95,
     mirrorX: -1.55,
     mirrorY: 1.02,
-    plateText: "COROLLA ALTIS",
+    plateText: "COROLLA HYBRID\nTOURING SPORTS",
     grille: "diamond",
     gw: 0.66,
     gridPlane: 1.08,
@@ -365,9 +374,11 @@ const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
     lamp: { h: 0.085, w: 0.56, z: 0.62, inH: 0.05, inW: 0.5 },
     blueLine: true,
     fog: "chromeC",
-    tailY: 0.94,
-    wrapY: 0.97,
-    rearBarY: 0.96,
+    tailY: 0.99,
+    wrapY: 0.99,
+    rearBarY: 0.9,
+    wagon: true,
+    dX: -3.6,
   },
   // Vios: shorter and tauter, with a tall rounded tail, black window frames and 15-inch swirl alloys.
   vios: {
@@ -393,12 +404,12 @@ const TOYOTA: Record<ToyotaModel, ToyotaSpec> = {
     mirrorX: -1.44,
     mirrorY: 0.98,
     plateText: "VIOS",
-    grille: "slats",
+    grille: "hex",
     gw: 0.7,
     gridPlane: 1.2,
     barH: 0.07,
     barW: 0.9,
-    chromeBar: false,
+    chromeBar: true,
     beltChrome: false,
     emblem: "white",
     lamp: { h: 0.11, w: 0.6, z: 0.6, inH: 0.08, inW: 0.56 },
@@ -511,6 +522,24 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
           g.lineTo(i, 64);
           g.stroke();
         }
+      } else if (S.grille === "hex") {
+        // honeycomb mesh of the Vios lower grille
+        g.lineWidth = 1.6;
+        const hr = 6.5;
+        for (let row = 0, y = 4; y < 72; row++, y += hr * 1.5) {
+          for (let x = (row % 2) * hr * 0.87; x < 270; x += hr * 1.74) {
+            g.beginPath();
+            for (let k = 0; k < 6; k++) {
+              const a = (Math.PI / 3) * k + Math.PI / 6;
+              const px = x + hr * Math.cos(a);
+              const py = y + hr * Math.sin(a);
+              if (k === 0) g.moveTo(px, py);
+              else g.lineTo(px, py);
+            }
+            g.closePath();
+            g.stroke();
+          }
+        }
       } else {
         g.lineWidth = 3;
         for (let y = 5; y < 64; y += 9) {
@@ -528,10 +557,11 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
       g.lineWidth = 3;
       g.strokeRect(2, 2, 252, 60);
       g.fillStyle = "#f1f1f1";
-      g.font = "bold 24px sans-serif";
+      const lines = S.plateText.split("\n");
+      g.font = `bold ${lines.length > 1 ? 21 : 24}px sans-serif`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(S.plateText, 128, 32);
+      lines.forEach((t, i) => g.fillText(t, 128, 32 + (i - (lines.length - 1) / 2) * 24));
     });
     return { lower: lowerG, glass: glassG, roof: roofG, grille: grilleG, grilleTex: gt, plateTex: pt };
   }, [len, S, W]);
@@ -557,7 +587,13 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
   return (
     <>
       <mesh geometry={lower}>{mats.paint}</mesh>
-      <mesh geometry={glass}>{mats.glass}</mesh>
+      <mesh geometry={glass}>
+        {model === "vios" ? (
+          <meshPhysicalMaterial color="#7a8896" roughness={0.12} metalness={0.2} clearcoat={1} clearcoatRoughness={0.05} {...mats.base} />
+        ) : (
+          mats.glass
+        )}
+      </mesh>
       <mesh geometry={roof}>{mats.paint}</mesh>
 
       {/* black B-pillar, A- and C-pillars, window surround */}
@@ -573,6 +609,19 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
           <Strip a={c0} b={c1} z={s * (bz + 0.01)} t={0.045} d={0.05}>
             {mats.dark}
           </Strip>
+          {S.wagon && S.dX !== undefined && (
+            <>
+              <mesh position={[S.dX, S.beltY + 0.2, s * bz]}>
+                <boxGeometry args={[0.09, 0.4, 0.05]} />
+                {mats.dark}
+              </mesh>
+              {/* silver roof rail */}
+              <mesh position={[-3.15, 1.485, s * 0.66]}>
+                <boxGeometry args={[2.2, 0.028, 0.035]} />
+                {mats.chrome}
+              </mesh>
+            </>
+          )}
           <mesh position={[-1.15 - beltLen / 2 + 0.2, S.beltY, s * (bz + 0.02)]}>
             <boxGeometry args={[beltLen - 0.9, 0.018, 0.03]} />
             {S.beltChrome ? mats.chrome : mats.dark}
@@ -645,6 +694,18 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
               <boxGeometry args={[0.02, S.lamp.inH, S.lamp.inW]} />
               {mats.lamp}
             </mesh>
+            {model === "vios" && (
+              <>
+                <mesh position={[0.052, -0.012, s * 0.1]} rotation={[0, Math.PI / 2, 0]}>
+                  <circleGeometry args={[0.042, 20]} />
+                  {mats.chrome}
+                </mesh>
+                <mesh position={[0.054, -0.012, s * 0.1]} rotation={[0, Math.PI / 2, 0]}>
+                  <circleGeometry args={[0.028, 20]} />
+                  {mats.lamp}
+                </mesh>
+              </>
+            )}
             {S.blueLine && (
               <mesh position={[0.05, -0.04, -s * 0.02]}>
                 <boxGeometry args={[0.012, 0.012, 0.44]} />
@@ -684,25 +745,107 @@ function ToyotaSedan({ model, len, mats }: { model: ToyotaModel; len: number; ma
             </>
           )}
           {/* rear lamps: one on the tail, one wrapping the quarter panel */}
-          <mesh position={[-len - 0.045, S.tailY, s * 0.6]}>
-            <boxGeometry args={[0.03, 0.1, 0.46]} />
-            {mats.red}
-          </mesh>
-          <mesh position={[-len + 0.18, S.wrapY, s * (W / 2 - 0.01)]}>
-            <boxGeometry args={[0.34, 0.075, 0.03]} />
-            {mats.red}
-          </mesh>
+          {model === "vios" ? (
+            <>
+              {/* big wrap-around cluster: dark housing, red lens, lit strip, and the part on the quarter panel */}
+              <mesh position={[-len - 0.035, 0.89, s * 0.6]}>
+                <boxGeometry args={[0.05, 0.16, 0.5]} />
+                {mats.dark}
+              </mesh>
+              <mesh position={[-len - 0.065, 0.9, s * 0.62]}>
+                <boxGeometry args={[0.02, 0.14, 0.48]} />
+                {mats.red}
+              </mesh>
+              <mesh position={[-len - 0.067, 0.84, s * 0.55]}>
+                <boxGeometry args={[0.012, 0.02, 0.3]} />
+                {mats.chrome}
+              </mesh>
+              <mesh position={[-len + 0.2, 0.9, s * (W / 2 - 0.01)]}>
+                <boxGeometry args={[0.4, 0.13, 0.03]} />
+                {mats.red}
+              </mesh>
+              {/* red reflector in the black lower bumper */}
+              <mesh position={[-len - 0.03, 0.46, s * 0.62]}>
+                <boxGeometry args={[0.03, 0.045, 0.2]} />
+                {mats.red}
+              </mesh>
+            </>
+          ) : (
+            <>
+              <mesh position={[-len - 0.045, S.tailY, s * 0.6]}>
+                <boxGeometry args={[0.03, 0.1, 0.46]} />
+                {mats.red}
+              </mesh>
+              <mesh position={[-len + 0.18, S.wrapY, s * (W / 2 - 0.01)]}>
+                <boxGeometry args={[0.34, 0.075, 0.03]} />
+                {mats.red}
+              </mesh>
+            </>
+          )}
         </group>
       ))}
-      <mesh position={[-len - 0.055, 0.74, 0]}>
-        <boxGeometry args={[0.02, 0.15, 0.42]} />
-        {mats.white}
-      </mesh>
+      {!S.wagon && (
+        <mesh position={[-len - 0.055, model === "vios" ? 0.66 : 0.74, 0]}>
+          <boxGeometry args={[0.02, 0.15, 0.42]} />
+          {mats.white}
+        </mesh>
+      )}
+      {model === "vios" && (
+        <>
+          {/* Toyota emblem and VIOS badge on the boot lid, black lower bumper, exhaust, high-mount stop lamp */}
+          <mesh position={[-len - 0.058, 0.82, 0]} rotation={[0, -Math.PI / 2, 0]} scale={[1.25, 0.8, 1]}>
+            <circleGeometry args={[0.055, 24]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[-len - 0.056, 0.82, 0.3]}>
+            <boxGeometry args={[0.01, 0.028, 0.16]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[-len - 0.02, 0.4, 0]}>
+            <boxGeometry args={[0.1, 0.1, W - 0.5]} />
+            {mats.dark}
+          </mesh>
+          <mesh position={[-len - 0.06, 0.34, 0.55]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.035, 0.035, 0.12, 14]} />
+            {mats.chrome}
+          </mesh>
+          <mesh position={[-len + 0.72, 1.03, 0]}>
+            <boxGeometry args={[0.02, 0.03, 0.5]} />
+            {mats.red}
+          </mesh>
+        </>
+      )}
       <mesh position={[-len - 0.05, S.rearBarY, 0]}>
         <boxGeometry args={[0.02, 0.022, 0.5]} />
         {mats.chrome}
       </mesh>
 
+      {S.wagon && (
+        <>
+          {/* roof spoiler with high-mounted brake light, shark-fin antenna */}
+          <mesh position={[-len + 0.0, 1.37, 0]}>
+            <boxGeometry args={[0.24, 0.05, W - 0.46]} />
+            {mats.paint}
+          </mesh>
+          <mesh position={[-len - 0.115, 1.355, 0]}>
+            <boxGeometry args={[0.02, 0.025, 0.8]} />
+            {mats.red}
+          </mesh>
+          <mesh position={[-4.0, 1.5, 0]}>
+            <boxGeometry args={[0.2, 0.05, 0.07]} />
+            {mats.paint}
+          </mesh>
+          {/* tailgate emblem and lettered board */}
+          <mesh position={[-len - 0.058, 1.04, 0]} rotation={[0, -Math.PI / 2, 0]} scale={[1.25, 0.8, 1]}>
+            <circleGeometry args={[0.06, 24]} />
+            {mats.blue}
+          </mesh>
+          <mesh position={[-len - 0.07, 0.8, 0]} rotation={[0, -Math.PI / 2, 0]}>
+            <planeGeometry args={[0.5, 0.125]} />
+            <meshBasicMaterial map={plateTex} {...mats.base} />
+          </mesh>
+        </>
+      )}
       <Mirrors x={S.mirrorX} y={S.mirrorY} half={W / 2} mats={mats} />
       {wx.map((x) => (
         <WheelWell key={`w${x}`} x={x} r={S.wheelR} width={W - 0.1} mats={mats} />

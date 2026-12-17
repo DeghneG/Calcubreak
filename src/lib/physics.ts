@@ -19,14 +19,18 @@ export type VehicleId =
 export type VehicleCategory = "car" | "pickup" | "jeepney" | "motorcycle";
 export type VehicleShape = "jeepney" | "sedan" | "pickup" | "motorcycle";
 
-// Typical textbook friction coefficients (tire on road). Approximate values.
+// Peak tyre-road friction for good modern tyres at moderate speed. The model then takes off speed
+// fade, ABS pulsing, weight transfer and tyre wear, so these are higher than the 0.7 / 0.4 / 0.3
+// textbook figures, which already bundle those losses into one number.
+// Calibrated so a mid-size car with new tyres and ABS gives about 15 m (dry) and 21 m (wet) from
+// 60 km/h and about 42 m (dry) and 58 m (wet) from 100 km/h, typical road-test figures.
 export const SURFACES: Record<
   SurfaceId,
   { label: string; mu: number; color: string }
 > = {
-  dry: { label: "Dry road", mu: 0.7, color: "#4a4a52" },
-  wet: { label: "Wet road", mu: 0.4, color: "#38424f" },
-  muddy: { label: "Muddy road", mu: 0.3, color: "#5a4631" },
+  dry: { label: "Dry road", mu: 1.1, color: "#4a4a52" },
+  wet: { label: "Wet road", mu: 0.84, color: "#38424f" },
+  muddy: { label: "Muddy road", mu: 0.4, color: "#5a4631" },
 };
 
 // Approximate lengths (m) and kerb masses (kg, with driver). Rounded typical figures,
@@ -88,7 +92,7 @@ export function kineticEnergyKJ(massKg: number, speedKmh: number): number {
 
 export const BRAKE_RAMP_S = 0.2; // assumed brake build-up time (typical 0.1 - 0.3 s)
 export const BRAKE_SIZING = 1.2; // brakes are sized to lock the tyres on dry road at full load
-const MU_DRY_DESIGN = 0.7;
+const MU_DRY_DESIGN = 0.9; // brakes are sized for this friction, a little under the tyres' peak
 
 // Total braking force at a full pedal (N), sized for the vehicle's rated gross mass.
 export function brakeForceN(id: VehicleId, condition: ConditionId = "new"): number {
@@ -120,7 +124,7 @@ export const CONDITION_IDS = Object.keys(CONDITIONS) as ConditionId[];
 // Tyre-road friction after wear. Worn tread loses more on wet or muddy roads.
 export function gripFactor(c: ConditionId, surface: SurfaceId): number {
   const loss = 1 - CONDITIONS[c].grip;
-  return 1 - loss * (surface === "dry" ? 1 : 1.5);
+  return 1 - loss * (surface === "dry" ? 1 : 1.25);
 }
 
 export type BrakeInput = {
@@ -158,7 +162,7 @@ export const ABS_EFFICIENCY: Record<SurfaceId, number> = { dry: 0.95, wet: 0.93,
 
 // Tyre-road friction falls as speed rises, most on a wet road (water wedges under the tread).
 // Fade is the share of grip lost between 50 km/h and 120 km/h; the value at the start speed is used.
-const SPEED_FADE: Record<SurfaceId, number> = { dry: 0.08, wet: 0.3, muddy: 0.05 };
+const SPEED_FADE: Record<SurfaceId, number> = { dry: 0.04, wet: 0.12, muddy: 0.05 };
 export function speedGripFactor(surface: SurfaceId, speedKmh: number): number {
   const t = Math.min(Math.max((speedKmh - 50) / 70, 0), 1.5);
   return 1 - SPEED_FADE[surface] * t;
@@ -167,7 +171,7 @@ export function speedGripFactor(surface: SurfaceId, speedKmh: number): number {
 // Share of the tyres' peak grip a whole vehicle can use: with fixed brake bias, weight shifts
 // forward and the lightly loaded rear tyres cannot all be used. Tall or short-wheelbase vehicles
 // lose more, and a motorbike is limited by lifting the rear wheel.
-const AXLE_EFFICIENCY: Record<VehicleShape, number> = { sedan: 0.96, pickup: 0.93, jeepney: 0.92, motorcycle: 0.8 };
+const AXLE_EFFICIENCY: Record<VehicleShape, number> = { sedan: 0.96, pickup: 0.84, jeepney: 0.75, motorcycle: 0.8 };
 // Aerodynamic drag area Cd*A (m^2) by shape.
 const DRAG_CDA: Record<VehicleShape, number> = { sedan: 0.68, pickup: 1.1, jeepney: 3.0, motorcycle: 0.6 };
 const ROLLING_COEFF = 0.012;

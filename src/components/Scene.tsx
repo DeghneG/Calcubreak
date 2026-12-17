@@ -461,7 +461,7 @@ function World(props: SceneProps) {
         shape === "jeepney" ? 2.0 : shape === "motorcycle" ? 1.75 : shape === "pickup" ? 1.8 : 1.25;
       const eyeX = pm - (shape === "motorcycle" ? 0.9 : 1.4);
       // Braking pitches the nose down (harder on grippy roads); an impact jolts the cabin.
-      const pitch = dive.current * 2.2 * (SURFACES[surface].mu / 0.7);
+      const pitch = dive.current * 2.2 * (SURFACES[surface].mu / 1.1);
       want = new THREE.Vector3(eyeX, eyeY - 0.12 * dive.current, mainZ);
       target = new THREE.Vector3(pm + 40, eyeY - 0.9 - pitch, mainZ);
       if (crashAt.current !== null) {
